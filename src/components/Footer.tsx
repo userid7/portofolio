@@ -18,7 +18,7 @@ export function Footer() {
         <div className="mt-10 flex flex-col gap-6 lg:mt-14 lg:flex-row lg:items-end lg:justify-between">
           <a
             href={`mailto:${profile.email}`}
-            className="link inline-flex min-h-11 items-center text-h2 font-medium tracking-[-0.02em] break-all hover:text-signal sm:break-normal"
+            className="link inline-flex min-h-11 items-center text-[clamp(1.25rem,6.2vw,2.75rem)] font-medium tracking-[-0.02em] whitespace-nowrap hover:text-signal"
           >
             {profile.email}
           </a>

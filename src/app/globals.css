@@ -86,7 +86,6 @@
     font-family: var(--font-sans);
     font-size: var(--text-body);
     line-height: var(--text-body--line-height);
-    font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
   }
   /* DESIGN.md 5: dark outline plus a signal ring, visible on any background */

@@ -26,7 +26,7 @@ export function Experience() {
                 ))}
               </ul>
             </div>
-            <p className="mt-4 text-year tracking-[-0.02em] md:col-span-4 md:mt-0 md:text-right">
+            <p className="mt-4 text-year tabular-nums tracking-[-0.02em] md:col-span-4 md:mt-0 md:text-right">
               {role.start} - {role.end}
             </p>
           </li>
