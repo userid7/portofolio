@@ -1,15 +1,16 @@
-/** Copy for The Lab (section 03). The demo itself lives in src/components/lab. */
+/** Copy for The Lab section. The demo itself lives in src/components/lab. */
 export const lab = {
+  title: "A small factory you can break",
+  note: "Everything here is simulated in your browser. No real machines, and nothing is sent anywhere.",
   intro:
-    "Three simulated machines and one very small anomaly detector. Pick a fault, then choose a machine to inject it and watch the detector react.",
-  /** Text alternative for the production line drawing. */
+    "A five-station bottling line with a tiny anomaly detector on every machine. Pick a station, inject a fault, and watch the line back up, the detector raise an alarm and the machine trip. Then send a repair.",
+  /** Text alternative for the 3D view and the 2D fallback drawing. */
   diagramDescription:
-    "A production line drawing: a motor, a pump and a conveyor connected in a row, each with a status marker.",
-  simulated:
-    "All data on this panel is simulated in your browser. No real machines, and nothing is sent anywhere.",
+    "A drawing of a bottling line: infeed conveyor, filler, capper, vision inspection with a reject bin, and case packer, with bottles moving between them and a status light on each station.",
+  whyTitle: "Why a small model",
   why: [
-    "A model this small runs on the device next to the machine, so it keeps working when the network does not.",
-    "It answers in microseconds and costs nothing per prediction, so it can check every reading instead of a sample.",
-    "It is only averages and deviations, so an engineer on the floor can see exactly why it raised an alarm.",
+    "The detector learns each machine's normal readings from 60 healthy samples and keeps 6 numbers per machine, so it fits on the device next to the machine.",
+    "It keeps working when the network does not, and it can check every reading instead of a sample.",
+    "Its alarms are explainable: each one says which sensor moved and by how much.",
   ],
 };

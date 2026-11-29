@@ -1,6 +1,7 @@
 import { About } from "@/components/About";
 import { Experience } from "@/components/Experience";
 import { Hero } from "@/components/Hero";
+import { Lab } from "@/components/lab/Lab";
 import { Work } from "@/components/Work";
 
 export default function Home() {
@@ -9,7 +10,7 @@ export default function Home() {
       <Hero />
       <About />
       <Work />
-      {/* The Lab (3D factory) is added in a later milestone. */}
+      <Lab />
       <Experience />
     </>
   );

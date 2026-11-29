@@ -9,7 +9,7 @@ export const BOTTLE_HEIGHT = 0.42;
 export const BOTTLE_Y = 0.52 + BOTTLE_HEIGHT / 2;
 export const MAX_BOTTLES = 40;
 export const MAX_CASE_STACK = 6;
-export const FIT_WIDTH = 17.6;
+export const FIT_WIDTH = 15.5;
 export const FIT_HEIGHT = 8.8;
 
 export type BottleTarget = { key: string; x: number; y: number; z: number };
