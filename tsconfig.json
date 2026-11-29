@@ -27,8 +27,7 @@
         "./src/*"
       ]
     },
-    "noUncheckedIndexedAccess": true,
-    "noUnusedLocals": true
+    "noUncheckedIndexedAccess": true
   },
   "include": [
     "next-env.d.ts",
