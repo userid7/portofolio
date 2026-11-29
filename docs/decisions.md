@@ -44,3 +44,14 @@ Settled with Hanan in the design review of 2026-11-29. Newest decisions go at th
 - **D26. Phase 2 to-do from that review:** map tool schemas to Gemini's schema subset (no `additionalProperties`, no empty `properties`) or use `parametersJsonSchema`; one shared `validateArgs(name, args)` reused by the Pages Function; one-sentence tool descriptions (fault effects, 100 = normal speed, station order); round floats in tool results; reject inherited properties in args; add buffers and stop reasons to `getLineStatus`.
 - **D27. Reduced motion shows the 3D view paused** (static frame, Play to start) instead of a separate 2D drawing; the 2D drawing is kept for browsers without WebGL. One less code path, same outcome: nothing moves until the visitor asks.
 - **D28. Known console warning:** react-three-fiber 9.8 still uses `THREE.Clock`, which three.js 0.187 marks as deprecated. It is a warning from the library, not an error; revisit when fiber updates.
+
+## Phase 2 design (2026-11-29, see `docs/phase2-assistant.md`)
+
+- **D29.** The SNT projects (sentra-acs Copilot, Sentra Core evals) were studied for patterns only; no code is copied (same reason as D12).
+- **D30. Supersedes D18.** The function runs the read tools itself on a snapshot the browser sends, and returns act tools as proposal cards that the visitor applies in the browser. One request per question; Apply costs no model call. The key still never reaches the browser.
+- **D31. Scope:** chat with tools, a streamed trace that folds into "Checked N steps", Apply cards instead of confirm dialogs, a Lab case-study page, and about 20 eval cases with automatic checks. Roles dropped; manual retrieval (RAG) moves to phase 2b.
+- **D32. Key:** a free-tier Gemini API key from AI Studio (the AI Pro subscription does not cover API use), with a one-line notice that questions go to Google Gemini.
+- **D33. Model rotation:** an ordered chain of Flash-class models (free-tier limits are per model); 429 moves on, 5xx retries once then moves on; the answer shows which model replied.
+- **D34. Limits count model calls**, not questions: 4 a minute and 12 a day per visitor, 250 a day site-wide.
+- **D35. When all models are out:** offline answers for common questions, built from the detector's explanation and clearly labelled; the operator panel always works.
+- **D36. English only.**
