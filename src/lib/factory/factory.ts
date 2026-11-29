@@ -5,6 +5,11 @@ import { gaussian, type Rng } from "../lab/rng";
 
 export const TICK_SECONDS = 0.25;
 export const BUFFER_CAPACITY = 4;
+export const HISTORY = 40;
+export const TRIP_TICKS = 12;
+export const MINUTE_TICKS = 240;
+export const EVENT_CAP = 50;
+export const REPAIR_TICKS = 16;
 
 export type StationId =
   "infeed" | "filler" | "capper" | "inspection" | "packer";
@@ -115,7 +120,7 @@ function sample(spec: StationSpec, rng: Rng, f: ActiveFault | null) {
 function evaluate(st: Omit<StationState, "z" | "score" | "status">) {
   const z = det.scoreSensors(st.baseline, st.readings);
   const score = det.machineScore(z);
-  const scores = [...st.scores, score].slice(-40);
+  const scores = [...st.scores, score].slice(-HISTORY);
   return { ...st, z, score, status: det.classify(score), scores };
 }
 
@@ -146,7 +151,7 @@ function withEv(
   stations = s.stations,
 ): FactoryState {
   const events = [...s.events, { tick: s.tick, stationId, kind, message }];
-  return { ...s, stations, events: events.slice(-50) };
+  return { ...s, stations, events: events.slice(-EVENT_CAP) };
 }
 
 /** Create and calibrate a fresh bottling line with 60 healthy readings per station. */
@@ -157,7 +162,7 @@ export function createFactory(rng: Rng): FactoryState {
       spec,
       baseline: det.fitBaseline(cal),
       fault: null,
-      readings: cal.slice(-40),
+      readings: cal.slice(-HISTORY),
       scores: [],
       flow: "running",
       stopReason: null,
@@ -184,13 +189,14 @@ function stepSensors(st: StationState, t: number, rng: Rng, e: FactoryEvent[]) {
   let { fault, stopReason, repairTicksLeft, faultyTicks } = st;
   const log = (kind: EventKind, msg: string) =>
     e.push({ tick: t, stationId: st.spec.id, kind, message: msg });
+  // The station runs again on the tick the countdown reaches 0.
   if (stopReason === "repair" && --repairTicksLeft <= 0) {
     fault = stopReason = null;
     repairTicksLeft = faultyTicks = 0;
     log("repaired", `${st.spec.name} repair finished and resumed operation.`);
   }
   const f = fault ? { kind: fault.kind, age: fault.age + 1 } : null;
-  const readings = [...st.readings, sample(st.spec, rng, f)].slice(-40);
+  const readings = [...st.readings, sample(st.spec, rng, f)].slice(-HISTORY);
   const next = evaluate({
     ...st,
     fault: f,
@@ -201,7 +207,7 @@ function stepSensors(st: StationState, t: number, rng: Rng, e: FactoryEvent[]) {
   if (next.status !== st.status) log("status_changed", explainStation(next));
   faultyTicks =
     stopReason === null && next.status === "faulty" ? faultyTicks + 1 : 0;
-  if (faultyTicks >= 12) {
+  if (faultyTicks >= TRIP_TICKS) {
     stopReason = "tripped";
     log("tripped", `${st.spec.name} tripped after 3 seconds faulty.`);
   }
@@ -215,8 +221,8 @@ export function stepFactory(s: FactoryState, rng: Rng): FactoryState {
   const stations = s.stations.map((st) => stepSensors(st, tick, rng, evs));
   const buffers = [...s.buffers];
   const capper = stations.find((st) => st.spec.id === "capper");
-  const rejectProb = !capper || capper.status === "healthy" ? 0.02 : 0.25;
-  const packedTicks = s.packedTicks.filter((t) => t > tick - 240);
+  const rejectProb = capper?.status === "healthy" ? 0.02 : 0.25;
+  const packedTicks = s.packedTicks.filter((t) => t > tick - MINUTE_TICKS);
   let { packed, rejected } = s;
 
   for (let i = stations.length - 1; i >= 0; i--) {
@@ -240,21 +246,22 @@ export function stepFactory(s: FactoryState, rng: Rng): FactoryState {
       progress = 0;
     }
     progress += (TICK_SECONDS * s.speedPercent) / 100 / st.spec.cycleSeconds;
+    // Cycle times round up to whole ticks because progress resets to 0.
     if (progress < 1) set(true, progress, "running");
     else if (st.spec.id === "packer") {
       packed++;
       packedTicks.push(tick);
       set(false, 0, "running");
-    } else if ((buffers[i] ?? 0) >= BUFFER_CAPACITY) {
-      set(true, 1, "blocked");
-    } else {
+    } else if ((buffers[i] ?? 0) >= BUFFER_CAPACITY) set(true, 1, "blocked");
+    else {
       if (st.spec.id === "inspection" && rng() < rejectProb) rejected++;
       else buffers[i] = (buffers[i] ?? 0) + 1;
       set(false, 0, "running");
     }
   }
 
-  const events = evs.length ? [...s.events, ...evs].slice(-50) : s.events;
+  let events = s.events;
+  if (evs.length) events = [...s.events, ...evs].slice(-EVENT_CAP);
   return {
     ...s,
     tick,
@@ -272,6 +279,7 @@ export function stepFactory(s: FactoryState, rng: Rng): FactoryState {
 export function injectFault(s: FactoryState, id: StationId, kind: FaultKind) {
   const target = getStationById(s, id);
   if (!target) throw new RangeError(`Unknown station "${id}".`);
+  if (target.fault !== null || target.stopReason === "repair") return s;
   const jam = kind === "jam";
   const stop: Partial<StationState> = jam
     ? { stopReason: "jam", flow: "stopped", repairTicksLeft: 0, faultyTicks: 0 }
@@ -291,14 +299,13 @@ export function repairStation(s: FactoryState, id: StationId): RepairOutcome {
   const skip = (msg: string) => ({ state: s, started: false, message: msg });
   if (t.stopReason === "repair")
     return skip(`${t.spec.name} is already under repair.`);
-  if (!t.fault && !t.stopReason && t.status === "healthy") {
+  if (!t.fault && !t.stopReason && t.status === "healthy")
     return skip(`${t.spec.name} is healthy and does not need repair.`);
-  }
   const message = `Started a 4 second repair on ${t.spec.name}.`;
   const stations = setSt(s, id, {
     stopReason: "repair",
     flow: "stopped",
-    repairTicksLeft: 16,
+    repairTicksLeft: REPAIR_TICKS,
     faultyTicks: 0,
   });
   const state = withEv(s, id, "repair_started", message, stations);
@@ -307,9 +314,8 @@ export function repairStation(s: FactoryState, id: StationId): RepairOutcome {
 
 /** Change the line speed percentage (integer 50 to 120). */
 export function setLineSpeed(s: FactoryState, percent: number): FactoryState {
-  if (!Number.isInteger(percent) || percent < 50 || percent > 120) {
+  if (!Number.isInteger(percent) || percent < 50 || percent > 120)
     throw new RangeError("Speed must be an integer from 50 to 120.");
-  }
   if (percent === s.speedPercent) return s;
   const msg = `Line speed changed from ${s.speedPercent}% to ${percent}%.`;
   return withEv({ ...s, speedPercent: percent }, null, "speed_changed", msg);
