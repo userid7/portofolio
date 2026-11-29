@@ -42,10 +42,10 @@ const STATUS_COLOR: Record<Status, string> = {
 // float32 storage for the learned means and deviations of all machines
 const MODEL_KB = (PARAMS_PER_MACHINE * MACHINES.length * 4) / 1024;
 
-/** Real timing of one detector call, averaged over 1,000 runs (a single call is below timer resolution). */
+/** Real timing of one detector call, averaged over 20,000 runs (a single call is below timer resolution). */
 function measureInferenceUs(): number {
   const m = createLab(createRng(1)).machines[0]!;
-  const runs = 1000;
+  const runs = 20000;
   const t0 = performance.now();
   for (let i = 0; i < runs; i++) scoreSensors(m.baseline, m.readings);
   return ((performance.now() - t0) / runs) * 1000;
@@ -406,7 +406,9 @@ export function LabDemo({ description }: { description: string }) {
             <dd className="font-mono" aria-live="off">
               {inferenceUs === null
                 ? "measuring"
-                : `${inferenceUs.toFixed(2)} µs per machine`}
+                : inferenceUs < 0.1
+                  ? "under 0.1 µs per machine"
+                  : `${inferenceUs.toFixed(1)} µs per machine`}
             </dd>
           </div>
           <div>

@@ -1,152 +1,114 @@
-# DESIGN.md: Hanan Abiyyi Portfolio
+# DESIGN.md: Hanan Abiyyi portfolio (v2)
 
-This file is the single source of truth for how the site looks and feels. If a rule here conflicts with a default from a library or template, this file wins. If something is not covered, choose the option that is calmer, plainer and more precise.
+Source of truth for look and feel. Replaces the v1 "minimal editorial" direction (see `docs/decisions.md` D1). If something is not covered here, choose the plainer option and log it in `docs/decisions.md`.
 
 ## 1. Purpose and audience
 
-- **Goal:** help recruiters, hiring managers and engineers understand in under 60 seconds that Hanan is a credible Software Engineer / AI Engineer, then give them a reason to open a case study and download the CV.
-- **Primary readers:** technical recruiters (skim), engineering managers (scan for depth), fellow engineers (look for taste and rigour).
-- **What the design must communicate:** precision, honesty, practical AI. No hype, no buzzwords, no stock imagery.
+- **Goal:** in under 60 seconds a recruiter, engineering manager or engineer understands: software engineer, electrical engineering background, works where software meets hardware. Then they open a case study, play with the factory, and download the CV.
+- **Readers:** technical recruiters (skim), engineering managers (depth and judgement), engineers (taste and rigor).
+- **Tone:** modest, plain, specific. Say what was built and with what. No claims of mastery, no hype.
 
-## 2. Style direction: minimal editorial
+## 2. Direction
 
-The site reads like a well-set technical journal. Quiet, confident, lots of whitespace, strong grid, thin rules, numbered sections. One accent colour. One playful moment (The Lab) that shows how he thinks about small AI and digital twins.
+A clean white page with a very large grotesk headline, small pill labels, generous space and black as the only strong color. Inspired by `reference_1.png` for feel only: we take the scale, whitespace, pill labels, experience rows and dark footer. We do not take its logo marquee, statistics, testimonial or stock photos.
 
-Words to design by: **precise, calm, typographic, honest.**
-Words to avoid: flashy, futuristic, neon, glassmorphism, gradient, "cutting-edge".
+**Identity motif:** industrial safety yellow, used only as a small signal (pill dots, the live product in the factory, focus and the active row marker). It ties the site to factories and hardware without coloring the page.
 
-## 3. Design tokens
+Dials: **ENERGY 2 / RHYTHM 2 / MOTION 2.** The Lab is the one place with continuous motion.
 
-### 3.1 Colour
+## 3. Tokens
 
-Define as CSS variables and map into Tailwind theme colours. Never hard-code hex values in components.
+### 3.1 Color
+
+Defined once as CSS variables with `light-dark()`; Tailwind maps them. No hex values in components.
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `--bg` | `#FAF8F4` | `#121212` | Page background |
-| `--surface` | `#FFFFFF` | `#1A1A1A` | Cards, Lab panel |
-| `--text` | `#1A1A1A` | `#F2EFE9` | Primary text |
-| `--text-muted` | `#5F5F5F` | `#A8A39A` | Secondary text, captions |
-| `--rule` | `#E4E0D8` | `#2E2E2E` | Hairlines, card borders |
-| `--accent` | `#C2410C` | `#FB923C` | Links, active states, live data in The Lab |
-| `--accent-ink` | `#FFFFFF` | `#121212` | Text on accent fills |
-| `--ok` | `#15803D` | `#4ADE80` | "Healthy" state in The Lab |
-| `--warn` | `#B45309` | `#FBBF24` | "Drifting" state |
-| `--fault` | `#B91C1C` | `#F87171` | "Faulty" state |
+| `--bg` | `#FFFFFF` | `#0F0F0F` | Page |
+| `--band` | `#F4F4F2` | `#181818` | Alternate section band, cards |
+| `--text` | `#111111` | `#F2F2F0` | Primary text |
+| `--muted` | `#5E5E5B` | `#A3A3A0` | Secondary text |
+| `--rule` | `#E3E3E0` | `#2A2A2A` | Hairlines, card borders |
+| `--inverse-bg` | `#111111` | `#000000` | Dark card, footer |
+| `--inverse-text` | `#F2F2F0` | `#F2F2F0` | Text on inverse |
+| `--signal` | `#F2C200` | `#F2C200` | Identity motif. Fill only, never text on white. Text on it is `--text` light. |
+| `--ok` / `--warn` / `--fault` | `#15803D` / `#B45309` / `#B91C1C` | `#4ADE80` / `#FBBF24` / `#F87171` | Lab station status only |
 
-Rules:
-- Body text must meet WCAG AA (4.5:1). `--text-muted` on `--bg` must also pass; adjust if not.
-- The accent is used sparingly: links, one button style, section numbers, the Lab's live line. Never as a large background fill except the Download CV button.
-- Status colours must also differ by label and shape, not by colour alone.
+Rules: all text AA (4.5:1, 3:1 for 24px+). Status is always color + shape + word.
 
-### 3.2 Typography
+### 3.2 Type
 
-Load with `next/font`, self-hosted, `display: swap`.
+One family: **Schibsted Grotesk** (self-hosted via `next/font`, weights 400, 500, 600). Hierarchy comes from size and weight, not from extra families. Numbers use `tabular-nums`. No monospace on the page except inside code-like readouts in the Lab panel (system mono).
 
-| Role | Font | Weights | Notes |
+| Style | Size | Line height | Tracking |
 | --- | --- | --- | --- |
-| Display / headings | Fraunces | 400, 600 (plus italic 400) | Use italic sparingly, one emphasised phrase in the hero |
-| Body / UI | Inter | 400, 500 | |
-| Labels / code / numbers | JetBrains Mono | 400, 500 | Section numbers, tags, tech stacks, captions |
+| Hero title | `clamp(56px, 13vw, 168px)`, 500 | 0.92 | -0.04em |
+| H2 | `clamp(30px, 4vw, 44px)`, 500 | 1.1 | -0.02em |
+| H3 | 22px, 500 | 1.25 | -0.01em |
+| Year (experience) | `clamp(24px, 3vw, 36px)`, 400 | 1 | -0.02em |
+| Body large | 19px | 1.55 | 0 |
+| Body | 16px | 1.6 | 0 |
+| Small | 14px | 1.5 | 0 |
+| Pill label | 13px, 500 | 1 | 0 (no uppercase) |
 
-Scale (desktop / mobile), line height in brackets:
+Measure: paragraphs max 60ch.
 
-| Style | Desktop | Mobile |
-| --- | --- | --- |
-| Hero H1 | 76px (1.02), tracking -0.02em | 40px (1.08) |
-| H2 section title | 40px (1.1) | 30px (1.15) |
-| H3 card title | 26px (1.15) | 22px (1.2) |
-| Body large | 19px (1.55) | 17px (1.55) |
-| Body | 16px (1.6) | 16px (1.6) |
-| Small / caption | 14px (1.5) | 14px (1.5) |
-| Mono label | 12 to 13px, uppercase for tags, tracking 0.04em | same |
+### 3.3 Space, layout, shape
 
-Measure: body paragraphs max 62ch.
-
-### 3.3 Spacing and layout
-
-- 8px base unit. Section vertical padding 96px desktop, 64px mobile.
-- 12-column grid, 24px gutters, content max-width 1100px, side padding 24px mobile and 72px desktop.
-- Hairline rules (1px, `--rule`) separate sections and sit at the top of each section header. A heavier 1px `--text` rule opens the main sections.
-- Radius: 0 for cards and buttons (square, editorial). Only the Lab's small chips may use 2px.
-- No shadows. Depth comes from borders and contrast only.
+- Container max 1200px; side padding 20px mobile, 48px from 1024px.
+- Section padding 72px mobile, 120px desktop. Section header: pill label above an H2 on the left, a short muted note on the right (desktop).
+- Radius: 999px for pills and buttons, 16px for cards and the Lab canvas, 0 for rows.
+- No shadows, no gradients, no glass. Depth comes from the band color, rules and the one inverse card.
 
 ### 3.4 Motion
 
-- Fade-up (12px, 400ms, ease-out) on first scroll into view; stagger cards by 60ms.
-- Link underline slides in over 200ms.
-- Everything respects `prefers-reduced-motion: reduce` (no transform animation, no auto-moving charts; The Lab shows a static frame with a Play button).
-- No parallax, no scroll-jacking, no cursor effects.
+- Hover: experience rows get the `--band` background over 150ms; cards change border to `--text`.
+- Reveal: 8px fade-up once on scroll (CSS scroll-driven, no JS), only for section bodies, not the hero.
+- `prefers-reduced-motion`: no reveal, Lab does not autoplay (static frame plus Play).
+- No marquee, parallax, cursor effects or scroll-jacking.
 
 ## 4. Page structure
 
-Single page, sticky slim top bar (name left; section links and the Download CV button right; collapses to a simple menu on mobile).
+Single page plus `/work/[slug]`. Top bar: name (left), section links (center, desktop), theme toggle and a "Download CV" pill (right). Mobile: name, CV pill, Menu.
 
-| # | Section | Layout notes |
-| --- | --- | --- |
-| 00 | Hero | Label column (2 cols) + headline (7 cols) + fact strip (3 cols). Two buttons: View projects (filled), Get in touch (outlined). |
-| 01 | About | One short first-person paragraph (max 70 words), focus list (3 items), fact strip repeated on mobile. |
-| 02 | Selected work | Grid of 5 case-study cards (3 columns desktop, 1 mobile). Each card: mono category tag in accent, serif title, 1 to 2 line summary, mono stack line at the bottom. Cards open an in-page expandable detail or a `/work/[slug]` page (see prompt). |
-| 03 | The Lab | Full-width dark panel (`--text` background in light mode, `--surface` in dark mode). See section 6. |
-| 04 | Experience and skills | Left: vertical timeline of roles. Right: skills grouped under mono labels. |
-| 05 | Contact | Large serif line, email, LinkedIn, Download CV. Footer with year and "Built with Next.js". |
+| Section | Layout |
+| --- | --- |
+| Hero | Huge "Software Engineer" title bottom-left. Right column: a short intro line and contact links. Optional photo slot top-right, shown only when a real photo exists (no placeholder). Facts row below: location, languages, email. |
+| About (pill "About me") | H2 one-line statement left, About paragraph, then focus list as plain rows. |
+| Selected work (pill "Selected work") | First case study as the large inverse (black) card; the other four as band cards in a 2x2 grid. Each card: category pill, title, one-line summary, stack line, a small ↗ (it opens a page). Below: "Other projects" as compact rows (name, one line, stack). |
+| The Lab (pill "The Lab", band background) | Section header, then the 3D factory canvas (16px radius) with the operator panel beside it on desktop and below it on mobile. Caption: simulated data, why small models. |
+| Experience (pill "Experience") | Full-width rows: role and company left, 2 to 4 bullets in muted small text, large years right. Then skills as three columns of grouped plain lists, then education. |
+| Contact (inverse footer) | "Let's talk." huge, email as the main link, LinkedIn and a "Download CV" pill. Bottom row: copyright and "Built with Next.js". |
 
 ## 5. Components
 
-- **Button primary:** filled `--text`, text `--bg`, 14px 22px padding, no radius. Hover: background becomes `--accent`, text `--accent-ink`.
-- **Button secondary:** 1px `--text` border, transparent. Hover: border and text `--accent`.
-- **Link:** `--text` with a 1px underline offset 4px; hover colour `--accent`.
-- **Card:** `--surface` or transparent, 1px `--rule` border, 24px padding, hover raises border to `--text` (no movement).
-- **Tag:** mono, 12px, uppercase, `--accent` text, no background.
-- **Section header:** mono label `NN / Title` on the left, optional count or note on the right, 1px rule above.
-- **Fact strip item:** mono 12px label in `--text-muted`, value in Inter 14px, 1px `--rule` above.
-- **Timeline item:** mono dates, serif role title, company in Inter, 2 to 4 bullet points max.
-- **Focus ring:** 2px `--accent` outline, 3px offset, always visible on keyboard focus.
+- **Pill label:** 1px `--text` border, 999px radius, 6px 14px padding, 13px 500, with a 6px `--signal` dot before the text.
+- **Button primary:** `--text` fill, `--bg` text, pill, min 44px. Hover: `--signal` fill, `--text` light text.
+- **Button secondary:** 1px `--text` border, pill. Hover: `--band` fill.
+- **Link:** underline offset 4px, thickness 1px; hover removes nothing, changes color to `--muted`.
+- **Card:** `--band` fill, 16px radius, 28px padding, 1px transparent border that becomes `--text` on hover. Inverse card: `--inverse-bg`, `--inverse-text`.
+- **Experience row:** top rule, 24px vertical padding, hover band, years right aligned.
+- **Focus ring:** 2px `--text` outline with a 2px `--signal` inner ring (box-shadow ring, not elevation), always visible on keyboard focus.
 
-## 6. The Lab (signature section)
+## 6. The Lab: mini 3D factory
 
-A live, client-side demo that shows what "small AI" means.
-
-- A stylised production line in SVG with three machines (motor, pump, conveyor), thin lines, no fills except status dots.
-- Each machine has simulated sensors (temperature, vibration, current) updated every 500ms with noise. A small sparkline per machine uses the accent colour.
-- A tiny anomaly detector in TypeScript (rolling z-score, or a 2-layer autoencoder under 100 lines) scores each machine: healthy, drifting, faulty, with a confidence bar.
-- Click or press Enter on a machine to inject a fault (bearing wear, overheating, current spike). The affected sensor turns to the status colour and the detector reacts within a few seconds.
-- A "Model" panel shows model size in KB and per-inference time from `performance.now()`.
-- A caption states plainly that the data is simulated, then explains in three sentences why small on-device models matter for edge and IoT.
-- Pause when off-screen (IntersectionObserver). Keyboard operable. Reduced-motion: static frame and a Play button.
+- **Scene:** one compact bottling line, viewed from a fixed three-quarter angle (orthographic camera, slight orbit allowed by drag, no zoom by wheel so the page still scrolls). Stations: Infeed conveyor, Filler, Capper, Vision inspection (with reject bin), Case packer. Low-poly shapes built in code, light gray and white materials with dark edges. Bottles are the only moving `--signal` objects. Each station has a stack light that shows its status.
+- **Simulation:** real line logic. Stations have cycle times and small buffers; a stopped station blocks upstream (buffer fills) and starves downstream. Each station has temperature, vibration and current sensors with noise.
+- **Faults:** bearing wear (vibration drifts up), overheating (temperature climbs), jam (station stops, current spikes, line blocks and starves).
+- **Detector:** the existing rolling z-score detector per station: healthy, drifting, faulty.
+- **Operator panel (phase 1):** station list with status (shape + word + color), selected station readings and anomaly score, buttons: Inject fault (choose type), Send repair, Line speed slider, Play/Pause. An event log explains each alarm in one plain sentence ("Capper vibration is 4.1 deviations above its learned normal over the last 5 readings, so it is drifting."). All actions go through the factory tool layer (section 7).
+- **Assistant (phase 2):** a chat panel appears only when the assistant works. It calls the same tools. If the assistant is unavailable or a limit is hit, the panel says so in one line and the operator panel remains.
+- **Honesty:** a visible caption says all data is simulated in the browser.
+- **Performance and fallbacks:** the 3D bundle loads only when the Lab nears the viewport. Rendering pauses off-screen and when paused. DPR capped at 1.5. No WebGL or reduced motion: a static 2D line drawing with the same operator panel.
+- **Accessibility:** the canvas is decorative (`aria-hidden`) with a text description; the operator panel is the full accessible interface (keyboard, labels, live region for new alarms).
 
 ## 7. Content and voice
 
-- First person, plain and specific, short sentences. Say what was built and with what.
-- Do not invent metrics, customer names or awards. If a number is not in the content files, leave it out.
-- Do not name internal company products. Describe them generically (for example "an enterprise AI assistant platform").
-- British or American spelling: use American, consistently.
-- No emoji, no exclamation marks, no "passionate", "cutting-edge", "synergy", "leverage".
+- First person, modest, specific. No "passionate", "expert", "cutting-edge", "seamless". No exclamation marks, no emoji, no em dashes.
+- American spelling.
+- No internal product names. No invented numbers; the only number claim is the one from the CV (package scanner, "threefold").
+- No phone number anywhere on the site, and no job-search statement.
 
 ## 8. Accessibility and quality bar
 
-- WCAG 2.2 AA. Semantic landmarks (`header`, `nav`, `main`, `section` with headings, `footer`), one H1, logical heading order.
-- Skip-to-content link. Visible focus states. Touch targets at least 44px.
-- Images (if any) have alt text; decorative SVG is `aria-hidden`; the Lab SVG has a text description and its controls are real buttons.
-- Lighthouse mobile target: 95 or higher for Performance, Accessibility, Best Practices and SEO.
-- Works from 360px to 1600px wide. Dark mode follows the system and has a manual toggle stored in `localStorage` (wrapped in try/catch).
-
-## 9. Do and don't
-
-| Do | Don't |
-| --- | --- |
-| Use whitespace and rules to organise | Add gradients, shadows or glass effects |
-| Keep one accent colour | Introduce extra brand colours |
-| Write specific, verifiable statements | Use superlatives or buzzwords |
-| Show real stack names | Use generic tech-logo walls |
-| Keep motion subtle and optional | Auto-play anything that moves without a pause control |
-
-## 10. Alternate style directions (swap only if asked)
-
-If the editorial direction is replaced, keep sections, content and The Lab logic; change only tokens and component styling.
-
-| Direction | Palette | Type | Character |
-| --- | --- | --- | --- |
-| Technical terminal | `#0B0F14` bg, `#D7E0EA` text, `#7CFFB2` accent | JetBrains Mono throughout, Inter for long text | Hero as a terminal session; cards as modules with status |
-| Swiss bold type | `#FFFFFF` bg, `#111111` text, `#E10600` accent | Space Grotesk, very large display sizes | Name set at 160px, hard black rules, numbered grid |
-| Digital twin blueprint | `#0E3A5C` bg, `#EAF4FF` text, `#38BDF8` accent | Space Grotesk, IBM Plex Mono | Blueprint grid, schematic line drawings, sensor callouts |
+WCAG 2.2 AA, semantic landmarks, one H1 per page, skip link, visible focus, 44px targets, works from 360px to 1600px, light and dark theme (system default plus toggle saved in `localStorage`, no flash). Lighthouse mobile 95+ on all four categories for the home page with the Lab not yet loaded.
