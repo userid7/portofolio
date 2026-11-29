@@ -46,6 +46,21 @@ export const viewport: Viewport = {
 const themeScript =
   'try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}';
 
+const personJsonLd = JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "Person",
+  name: profile.name,
+  jobTitle: profile.title,
+  url: profile.siteUrl,
+  email: `mailto:${profile.email}`,
+  sameAs: [profile.linkedin],
+  address: {
+    "@type": "PostalAddress",
+    addressLocality: "Jakarta",
+    addressCountry: "ID",
+  },
+}).replace(/</g, "\\u003c");
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
@@ -55,6 +70,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: personJsonLd }}
+        />
       </head>
       <body>
         <a
