@@ -6,7 +6,7 @@ export const alt = `${profile.name}, ${profile.title}`;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-// Typographic card in the light palette; uses the renderer's built-in font (no font fetch at build).
+// Typographic card in the v2 light palette; uses the renderer's built-in font (no font fetch at build).
 export default function Image() {
   return new ImageResponse(
     <div
@@ -17,28 +17,41 @@ export default function Image() {
         flexDirection: "column",
         justifyContent: "space-between",
         padding: 80,
-        background: "#faf8f4",
-        color: "#1a1a1a",
+        background: "#ffffff",
+        color: "#111111",
       }}
     >
       <div
         style={{
           display: "flex",
-          fontSize: 26,
-          color: "#5f5f5f",
-          borderTop: "2px solid #1a1a1a",
-          paddingTop: 24,
+          alignItems: "center",
+          alignSelf: "flex-start",
+          gap: 12,
+          border: "2px solid #111111",
+          borderRadius: 999,
+          padding: "10px 22px",
+          fontSize: 22,
+          fontWeight: 500,
+          lineHeight: 1,
         }}
       >
-        <span style={{ color: "#c2410c" }}>00</span>
-        <span>&nbsp;/ {profile.title}</span>
+        <span
+          style={{
+            width: 10,
+            height: 10,
+            borderRadius: 999,
+            background: "#f2c200",
+          }}
+        />
+        <span>{profile.name}</span>
       </div>
       <div
         style={{
           display: "flex",
-          fontSize: 84,
-          lineHeight: 1.05,
-          letterSpacing: -2,
+          fontSize: 150,
+          fontWeight: 500,
+          lineHeight: 0.92,
+          letterSpacing: -6,
         }}
       >
         {profile.title}
@@ -46,12 +59,12 @@ export default function Image() {
       <div
         style={{
           display: "flex",
-          justifyContent: "space-between",
           fontSize: 30,
+          lineHeight: 1.35,
+          color: "#5e5e5b",
         }}
       >
-        <span>{profile.name}</span>
-        <span style={{ color: "#5f5f5f" }}>{profile.location}</span>
+        {profile.heroSub}
       </div>
     </div>,
     size,
