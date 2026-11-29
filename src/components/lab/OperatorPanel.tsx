@@ -214,28 +214,33 @@ export function OperatorPanel(p: Props) {
       </div>
 
       <div>
-        <h3 className="text-muted">Event log</h3>
-        <ol role="log" className="mt-2 max-h-48 overflow-y-auto">
-          {p.state.events
-            .slice(-6)
-            .reverse()
-            .map((e) => (
-              <li
-                key={`${e.tick}-${e.kind}-${e.stationId ?? ""}-${e.message}`}
-                className="border-t border-rule py-2"
-              >
-                <span className="mr-2 font-mono text-muted">
-                  {clock(e.tick)}
-                </span>
-                {e.message}
+        <h3 id="lab-log" className="text-muted">
+          Event log
+        </h3>
+        {/* role sits on a wrapper so the list keeps its list semantics */}
+        <div role="log" aria-labelledby="lab-log">
+          <ol className="mt-2">
+            {p.state.events
+              .slice(-6)
+              .reverse()
+              .map((e) => (
+                <li
+                  key={`${e.tick}-${e.kind}-${e.stationId ?? ""}-${e.message}`}
+                  className="border-t border-rule py-2"
+                >
+                  <span className="mr-2 font-mono text-muted">
+                    {clock(e.tick)}
+                  </span>
+                  {e.message}
+                </li>
+              ))}
+            {p.state.events.length === 0 && (
+              <li className="border-t border-rule py-2 text-muted">
+                No events yet. The line is running normally.
               </li>
-            ))}
-          {p.state.events.length === 0 && (
-            <li className="border-t border-rule py-2 text-muted">
-              No events yet. The line is running normally.
-            </li>
-          )}
-        </ol>
+            )}
+          </ol>
+        </div>
       </div>
     </div>
   );
