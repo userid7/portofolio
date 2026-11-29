@@ -1,0 +1,316 @@
+import * as det from "../lab/detector";
+import { SENSORS, SENSOR_INFO } from "../lab/machines";
+import type { Reading, Sensor } from "../lab/machines";
+import { gaussian, type Rng } from "../lab/rng";
+
+export const TICK_SECONDS = 0.25;
+export const BUFFER_CAPACITY = 4;
+
+export type StationId =
+  "infeed" | "filler" | "capper" | "inspection" | "packer";
+export const FAULT_KINDS = ["bearing", "overheating", "jam"] as const;
+export type FaultKind = (typeof FAULT_KINDS)[number];
+export type FlowState = "running" | "starved" | "blocked" | "stopped";
+export type StopReason = "jam" | "tripped" | "repair";
+export type EventKind =
+  | "fault_injected"
+  | "status_changed"
+  | "tripped"
+  | "repair_started"
+  | "repaired"
+  | "speed_changed";
+
+export interface StationSpec {
+  readonly id: StationId;
+  readonly name: string;
+  readonly cycleSeconds: number;
+  readonly nominal: Reading;
+  readonly noise: Reading;
+}
+
+export interface ActiveFault {
+  readonly kind: FaultKind;
+  readonly age: number;
+}
+
+export interface FactoryEvent {
+  readonly tick: number;
+  readonly stationId: StationId | null;
+  readonly kind: EventKind;
+  readonly message: string;
+}
+
+export interface StationState {
+  readonly spec: StationSpec;
+  readonly baseline: det.Baseline;
+  readonly fault: ActiveFault | null;
+  readonly readings: readonly Reading[];
+  readonly scores: readonly number[];
+  readonly z: Reading;
+  readonly score: number;
+  readonly status: det.Status;
+  readonly flow: FlowState;
+  readonly stopReason: StopReason | null;
+  readonly hasBottle: boolean;
+  readonly progress: number;
+  readonly faultyTicks: number;
+  readonly repairTicksLeft: number;
+}
+
+export interface FactoryState {
+  readonly tick: number;
+  readonly speedPercent: number;
+  readonly stations: readonly StationState[];
+  readonly buffers: readonly number[];
+  readonly packed: number;
+  readonly rejected: number;
+  readonly packedLastMinute: number;
+  readonly packedTicks: readonly number[];
+  readonly events: readonly FactoryEvent[];
+}
+
+export interface RepairOutcome {
+  readonly state: FactoryState;
+  readonly started: boolean;
+  readonly message: string;
+}
+
+type R3 = readonly [number, number, number];
+const SPEC_ROWS: readonly [StationId, string, number, R3, R3][] = [
+  ["infeed", "Infeed conveyor", 0.8, [36, 0.8, 4.5], [0.5, 0.025, 0.1]],
+  ["filler", "Filler", 1.0, [44, 1.6, 11.5], [0.6, 0.05, 0.25]],
+  ["capper", "Capper", 0.9, [52, 2.1, 9.0], [0.7, 0.06, 0.2]],
+  ["inspection", "Vision inspection", 0.7, [34, 0.4, 2.5], [0.4, 0.015, 0.06]],
+  ["packer", "Case packer", 1.1, [48, 1.9, 10.5], [0.6, 0.06, 0.22]],
+];
+
+export const STATIONS: readonly StationSpec[] = SPEC_ROWS.map(
+  ([id, name, cycleSeconds, n, s]) => ({
+    id,
+    name,
+    cycleSeconds,
+    nominal: { temperature: n[0], vibration: n[1], current: n[2] },
+    noise: { temperature: s[0], vibration: s[1], current: s[2] },
+  }),
+);
+export const STATION_IDS: readonly StationId[] = STATIONS.map((s) => s.id);
+
+const FAULT_SPEC: Record<FaultKind, readonly [Sensor, number]> = {
+  bearing: ["vibration", 1.6],
+  overheating: ["temperature", 2.4],
+  jam: ["current", 0],
+};
+
+function sample(spec: StationSpec, rng: Rng, f: ActiveFault | null) {
+  const r = { ...spec.nominal };
+  for (const s of SENSORS) r[s] += gaussian(rng) * spec.noise[s];
+  if (f) {
+    const [s, rate] = FAULT_SPEC[f.kind];
+    const off = rate ? Math.min(rate * f.age * TICK_SECONDS, 30) : 10;
+    r[s] += off * spec.noise[s];
+  }
+  return r;
+}
+
+function evaluate(st: Omit<StationState, "z" | "score" | "status">) {
+  const z = det.scoreSensors(st.baseline, st.readings);
+  const score = det.machineScore(z);
+  const scores = [...st.scores, score].slice(-40);
+  return { ...st, z, score, status: det.classify(score), scores };
+}
+
+/** Explain a station's worst sensor and current detector status in one sentence. */
+export function explainStation(st: StationState): string {
+  let worst: Sensor = SENSORS[0];
+  for (const s of SENSORS) if (st.z[s] > st.z[worst]) worst = s;
+  const label = SENSOR_INFO[worst].label.toLowerCase();
+  const dev = st.z[worst].toFixed(1);
+  const n = Math.min(st.readings.length, det.WINDOW);
+  return st.status === "healthy"
+    ? `${st.spec.name} is healthy and within its normal range, with ${label} highest at ${dev} deviations over the last ${n} readings.`
+    : `${st.spec.name} ${label} is ${dev} deviations above its learned normal over the last ${n} readings, so it is ${st.status}.`;
+}
+
+/** Look up a station in the factory state by id. */
+export const getStationById = (s: FactoryState, id: StationId) =>
+  s.stations.find((st) => st.spec.id === id);
+
+const setSt = (s: FactoryState, id: StationId, p: Partial<StationState>) =>
+  s.stations.map((st) => (st.spec.id === id ? { ...st, ...p } : st));
+
+function withEv(
+  s: FactoryState,
+  stationId: StationId | null,
+  kind: EventKind,
+  message: string,
+  stations = s.stations,
+): FactoryState {
+  const events = [...s.events, { tick: s.tick, stationId, kind, message }];
+  return { ...s, stations, events: events.slice(-50) };
+}
+
+/** Create and calibrate a fresh bottling line with 60 healthy readings per station. */
+export function createFactory(rng: Rng): FactoryState {
+  const stations = STATIONS.map((spec) => {
+    const cal = Array.from({ length: 60 }, () => sample(spec, rng, null));
+    return evaluate({
+      spec,
+      baseline: det.fitBaseline(cal),
+      fault: null,
+      readings: cal.slice(-40),
+      scores: [],
+      flow: "running",
+      stopReason: null,
+      hasBottle: false,
+      progress: 0,
+      faultyTicks: 0,
+      repairTicksLeft: 0,
+    });
+  });
+  return {
+    tick: 0,
+    speedPercent: 100,
+    stations,
+    buffers: [0, 0, 0, 0],
+    packed: 0,
+    rejected: 0,
+    packedLastMinute: 0,
+    packedTicks: [],
+    events: [],
+  };
+}
+
+function stepSensors(st: StationState, t: number, rng: Rng, e: FactoryEvent[]) {
+  let { fault, stopReason, repairTicksLeft, faultyTicks } = st;
+  const log = (kind: EventKind, msg: string) =>
+    e.push({ tick: t, stationId: st.spec.id, kind, message: msg });
+  if (stopReason === "repair" && --repairTicksLeft <= 0) {
+    fault = stopReason = null;
+    repairTicksLeft = faultyTicks = 0;
+    log("repaired", `${st.spec.name} repair finished and resumed operation.`);
+  }
+  const f = fault ? { kind: fault.kind, age: fault.age + 1 } : null;
+  const readings = [...st.readings, sample(st.spec, rng, f)].slice(-40);
+  const next = evaluate({
+    ...st,
+    fault: f,
+    readings,
+    stopReason,
+    repairTicksLeft,
+  });
+  if (next.status !== st.status) log("status_changed", explainStation(next));
+  faultyTicks =
+    stopReason === null && next.status === "faulty" ? faultyTicks + 1 : 0;
+  if (faultyTicks >= 12) {
+    stopReason = "tripped";
+    log("tripped", `${st.spec.name} tripped after 3 seconds faulty.`);
+  }
+  return { ...next, stopReason, faultyTicks };
+}
+
+/** Advance the entire bottling line by one 0.25 second tick. */
+export function stepFactory(s: FactoryState, rng: Rng): FactoryState {
+  const tick = s.tick + 1;
+  const evs: FactoryEvent[] = [];
+  const stations = s.stations.map((st) => stepSensors(st, tick, rng, evs));
+  const buffers = [...s.buffers];
+  const capper = stations.find((st) => st.spec.id === "capper");
+  const rejectProb = !capper || capper.status === "healthy" ? 0.02 : 0.25;
+  const packedTicks = s.packedTicks.filter((t) => t > tick - 240);
+  let { packed, rejected } = s;
+
+  for (let i = stations.length - 1; i >= 0; i--) {
+    const st = stations[i];
+    if (!st) continue;
+    const set = (hasBottle: boolean, progress: number, flow: FlowState) =>
+      (stations[i] = { ...st, hasBottle, progress, flow });
+    if (st.stopReason !== null) {
+      set(st.hasBottle, st.progress, "stopped");
+      continue;
+    }
+    let { hasBottle, progress } = st;
+    if (!hasBottle) {
+      const prev = buffers[i - 1] ?? 0;
+      if (i > 0 && prev === 0) {
+        set(false, st.progress, "starved");
+        continue;
+      }
+      if (i > 0) buffers[i - 1] = prev - 1;
+      hasBottle = true;
+      progress = 0;
+    }
+    progress += (TICK_SECONDS * s.speedPercent) / 100 / st.spec.cycleSeconds;
+    if (progress < 1) set(true, progress, "running");
+    else if (st.spec.id === "packer") {
+      packed++;
+      packedTicks.push(tick);
+      set(false, 0, "running");
+    } else if ((buffers[i] ?? 0) >= BUFFER_CAPACITY) {
+      set(true, 1, "blocked");
+    } else {
+      if (st.spec.id === "inspection" && rng() < rejectProb) rejected++;
+      else buffers[i] = (buffers[i] ?? 0) + 1;
+      set(false, 0, "running");
+    }
+  }
+
+  const events = evs.length ? [...s.events, ...evs].slice(-50) : s.events;
+  return {
+    ...s,
+    tick,
+    stations,
+    buffers,
+    packed,
+    rejected,
+    packedTicks,
+    packedLastMinute: packedTicks.length,
+    events,
+  };
+}
+
+/** Inject a bearing wear, overheating, or jam fault onto a station. */
+export function injectFault(s: FactoryState, id: StationId, kind: FaultKind) {
+  const target = getStationById(s, id);
+  if (!target) throw new RangeError(`Unknown station "${id}".`);
+  const jam = kind === "jam";
+  const stop: Partial<StationState> = jam
+    ? { stopReason: "jam", flow: "stopped", repairTicksLeft: 0, faultyTicks: 0 }
+    : {};
+  const label = kind === "bearing" ? "bearing wear" : kind;
+  const msg = jam
+    ? `Injected jam on ${target.spec.name}, stopping the station.`
+    : `Injected ${label} on ${target.spec.name}.`;
+  const patch = { fault: { kind, age: 0 }, ...stop };
+  return withEv(s, id, "fault_injected", msg, setSt(s, id, patch));
+}
+
+/** Start a 4 second repair on a faulted or stopped station; no-op if healthy. */
+export function repairStation(s: FactoryState, id: StationId): RepairOutcome {
+  const t = getStationById(s, id);
+  if (!t) throw new RangeError(`Unknown station "${id}".`);
+  const skip = (msg: string) => ({ state: s, started: false, message: msg });
+  if (t.stopReason === "repair")
+    return skip(`${t.spec.name} is already under repair.`);
+  if (!t.fault && !t.stopReason && t.status === "healthy") {
+    return skip(`${t.spec.name} is healthy and does not need repair.`);
+  }
+  const message = `Started a 4 second repair on ${t.spec.name}.`;
+  const stations = setSt(s, id, {
+    stopReason: "repair",
+    flow: "stopped",
+    repairTicksLeft: 16,
+    faultyTicks: 0,
+  });
+  const state = withEv(s, id, "repair_started", message, stations);
+  return { state, started: true, message };
+}
+
+/** Change the line speed percentage (integer 50 to 120). */
+export function setLineSpeed(s: FactoryState, percent: number): FactoryState {
+  if (!Number.isInteger(percent) || percent < 50 || percent > 120) {
+    throw new RangeError("Speed must be an integer from 50 to 120.");
+  }
+  if (percent === s.speedPercent) return s;
+  const msg = `Line speed changed from ${s.speedPercent}% to ${percent}%.`;
+  return withEv({ ...s, speedPercent: percent }, null, "speed_changed", msg);
+}

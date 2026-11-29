@@ -1,0 +1,262 @@
+import { describe, expect, it } from "vitest";
+import { createRng } from "../lab/rng";
+import {
+  BUFFER_CAPACITY,
+  createFactory,
+  getStationById,
+  injectFault,
+  repairStation,
+  setLineSpeed,
+  stepFactory,
+  TICK_SECONDS,
+  type FactoryState,
+  type FaultKind,
+  type StationId,
+  type StationState,
+} from "./factory";
+
+const TRIP_TICKS = Math.round(3 / TICK_SECONDS);
+const REPAIR_TICKS = Math.round(4 / TICK_SECONDS);
+const PACKED_WINDOW_TICKS = Math.round(60 / TICK_SECONDS);
+const MAX_EVENTS = 50;
+
+const SEEDS = [1, 7, 42, 2024, 99991];
+
+function deepFreeze<T>(value: T): T {
+  if (value !== null && typeof value === "object") {
+    Object.freeze(value);
+    for (const key of Object.keys(value)) {
+      deepFreeze((value as Record<string, unknown>)[key]);
+    }
+  }
+  return value;
+}
+
+function requireStation(state: FactoryState, id: StationId): StationState {
+  const station = getStationById(state, id);
+  if (!station) throw new Error(`Missing station "${id}".`);
+  return station;
+}
+
+function measureFaultProgression(
+  seed: number,
+  id: StationId,
+  kind: FaultKind,
+  maxTicks = 60,
+): {
+  firstNotHealthy: number;
+  firstFaulty: number;
+  tripTick: number;
+  finalState: FactoryState;
+} {
+  const rng = createRng(seed);
+  let state = injectFault(createFactory(rng), id, kind);
+  let firstNotHealthy = Infinity;
+  let firstFaulty = Infinity;
+  let tripTick = Infinity;
+
+  for (let t = 1; t <= maxTicks; t++) {
+    state = stepFactory(state, rng);
+    const st = requireStation(state, id);
+    if (st.status !== "healthy" && firstNotHealthy === Infinity) {
+      firstNotHealthy = t;
+    }
+    if (st.status === "faulty" && firstFaulty === Infinity) {
+      firstFaulty = t;
+    }
+    if (st.stopReason === "tripped" && tripTick === Infinity) {
+      tripTick = t;
+      break;
+    }
+  }
+  return { firstNotHealthy, firstFaulty, tripTick, finalState: state };
+}
+
+describe("factory normal running", () => {
+  it.each(SEEDS)(
+    "stays healthy and never trips over 2000 ticks while packing bottles (seed %i)",
+    (seed) => {
+      const rng = createRng(seed);
+      let state = createFactory(rng);
+      let prevPacked = 0;
+
+      for (let t = 0; t < 2000; t++) {
+        state = stepFactory(state, rng);
+        for (const st of state.stations) {
+          expect(st.status, `${st.spec.id} at tick ${t}`).toBe("healthy");
+          expect(st.stopReason, `${st.spec.id} at tick ${t}`).toBeNull();
+        }
+        expect(state.packed).toBeGreaterThanOrEqual(prevPacked);
+        prevPacked = state.packed;
+      }
+
+      expect(state.packed).toBeGreaterThan(300);
+      expect(state.packedLastMinute).toBeGreaterThan(0);
+      expect(state.packedLastMinute).toBeLessThanOrEqual(state.packed);
+    },
+  );
+});
+
+describe("factory jam and repair flow", () => {
+  it("stops capper, blocks filler, starves inspection, and recovers after repair", () => {
+    const rng = createRng(42);
+    let state = createFactory(rng);
+    for (let t = 0; t < 40; t++) state = stepFactory(state, rng);
+
+    const healthyNoop = repairStation(state, "capper");
+    expect(healthyNoop.started).toBe(false);
+    expect(healthyNoop.state).toBe(state);
+    expect(healthyNoop.message).toContain("healthy");
+
+    state = injectFault(state, "capper", "jam");
+    expect(requireStation(state, "capper").flow).toBe("stopped");
+    expect(requireStation(state, "capper").stopReason).toBe("jam");
+
+    state = stepFactory(state, rng);
+    expect(requireStation(state, "capper").flow).toBe("stopped");
+
+    let fillerBlockedTick = Infinity;
+    let inspectionStarvedTick = Infinity;
+    for (let t = 2; t <= 40; t++) {
+      state = stepFactory(state, rng);
+      if (
+        requireStation(state, "filler").flow === "blocked" &&
+        fillerBlockedTick === Infinity
+      ) {
+        fillerBlockedTick = t;
+      }
+      if (
+        requireStation(state, "inspection").flow === "starved" &&
+        inspectionStarvedTick === Infinity
+      ) {
+        inspectionStarvedTick = t;
+      }
+    }
+
+    expect(fillerBlockedTick).toBeLessThanOrEqual(40);
+    expect(inspectionStarvedTick).toBeLessThanOrEqual(40);
+    expect(state.buffers[1]).toBe(BUFFER_CAPACITY);
+
+    const packedBeforeRepair = state.packed;
+    const repair = repairStation(state, "capper");
+    expect(repair.started).toBe(true);
+    state = repair.state;
+    expect(requireStation(state, "capper").flow).toBe("stopped");
+    expect(requireStation(state, "capper").stopReason).toBe("repair");
+
+    for (let t = 0; t < REPAIR_TICKS - 1; t++) state = stepFactory(state, rng);
+    expect(requireStation(state, "capper").stopReason).toBe("repair");
+
+    state = stepFactory(state, rng);
+    expect(requireStation(state, "capper").stopReason).toBeNull();
+    expect(requireStation(state, "capper").fault).toBeNull();
+
+    for (let t = 0; t < 20; t++) state = stepFactory(state, rng);
+    const capper = requireStation(state, "capper");
+    expect(capper.flow).toBe("running");
+    expect(capper.status).toBe("healthy");
+    expect(state.packed).toBeGreaterThan(packedBeforeRepair);
+  });
+});
+
+describe("factory progressive faults and protective trips", () => {
+  it.each(SEEDS)(
+    "detects bearing wear on filler and trips within 3s after faulty (seed %i)",
+    (seed) => {
+      const res = measureFaultProgression(seed, "filler", "bearing");
+      expect(res.firstNotHealthy).toBeLessThanOrEqual(16);
+      expect(res.firstFaulty).toBeLessThanOrEqual(24);
+      expect(res.tripTick - res.firstFaulty).toBeLessThanOrEqual(TRIP_TICKS);
+      const filler = requireStation(res.finalState, "filler");
+      expect(filler.stopReason).toBe("tripped");
+      expect(filler.flow).toBe("stopped");
+    },
+  );
+
+  it.each(SEEDS)(
+    "detects overheating on packer and trips within 3s after faulty (seed %i)",
+    (seed) => {
+      const res = measureFaultProgression(seed, "packer", "overheating");
+      expect(res.firstNotHealthy).toBeLessThanOrEqual(16);
+      expect(res.firstFaulty).toBeLessThanOrEqual(24);
+      expect(res.tripTick - res.firstFaulty).toBeLessThanOrEqual(TRIP_TICKS);
+      const packer = requireStation(res.finalState, "packer");
+      expect(packer.stopReason).toBe("tripped");
+      expect(packer.flow).toBe("stopped");
+    },
+  );
+});
+
+describe("factory speed and reject rate", () => {
+  it("packs more bottles at 120% speed than at 50% speed over 800 ticks", () => {
+    const runAtSpeed = (percent: number) => {
+      const rng = createRng(7);
+      let state = setLineSpeed(createFactory(rng), percent);
+      for (let t = 0; t < 800; t++) state = stepFactory(state, rng);
+      return state.packed;
+    };
+    expect(runAtSpeed(120)).toBeGreaterThan(runAtSpeed(50));
+  });
+
+  it("rejects at a higher rate when capper has a bearing fault", () => {
+    const measureRejectRate = (withFault: boolean) => {
+      let totalPacked = 0;
+      let totalRejected = 0;
+      for (const seed of SEEDS) {
+        const rng = createRng(seed);
+        let state = createFactory(rng);
+        for (let t = 0; t < 40; t++) state = stepFactory(state, rng);
+        const baselinePacked = state.packed;
+        const baselineRejected = state.rejected;
+        if (withFault) state = injectFault(state, "capper", "bearing");
+        for (let t = 0; t < 400; t++) state = stepFactory(state, rng);
+        totalPacked += state.packed - baselinePacked;
+        totalRejected += state.rejected - baselineRejected;
+      }
+      const total = totalPacked + totalRejected;
+      expect(total).toBeGreaterThan(0);
+      return totalRejected / total;
+    };
+
+    const healthyRate = measureRejectRate(false);
+    const faultRate = measureRejectRate(true);
+    expect(faultRate).toBeGreaterThan(healthyRate);
+  });
+});
+
+describe("factory events, rolling window, and immutability", () => {
+  it("caps events at 50 without em dashes and expires packedLastMinute", () => {
+    const rng = createRng(99991);
+    let state = createFactory(rng);
+    for (let i = 0; i < 60; i++) {
+      state = setLineSpeed(state, i % 2 === 0 ? 110 : 90);
+    }
+    expect(state.events.length).toBeLessThanOrEqual(MAX_EVENTS);
+    for (const ev of state.events) {
+      expect(ev.message).not.toContain("\u2014");
+    }
+
+    for (let t = 0; t < 60; t++) state = stepFactory(state, rng);
+    expect(state.packedLastMinute).toBeGreaterThan(0);
+
+    state = injectFault(state, "packer", "jam");
+    for (let t = 0; t < PACKED_WINDOW_TICKS; t++) {
+      state = stepFactory(state, rng);
+    }
+    expect(state.packedLastMinute).toBe(0);
+  });
+
+  it("never mutates frozen input state across stepFactory and mutators", () => {
+    const rng = createRng(42);
+    let state = deepFreeze(createFactory(rng));
+    state = deepFreeze(stepFactory(state, rng));
+    state = deepFreeze(setLineSpeed(state, 115));
+    state = deepFreeze(injectFault(state, "capper", "bearing"));
+    for (let t = 0; t < 15; t++) state = deepFreeze(stepFactory(state, rng));
+    const repaired = repairStation(state, "capper");
+    expect(repaired.started).toBe(true);
+    deepFreeze(repaired.state);
+    const next = stepFactory(repaired.state, rng);
+    expect(next.tick).toBe(state.tick + 1);
+  });
+});
