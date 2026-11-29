@@ -25,7 +25,7 @@ export const profile: Profile = {
   location: "Jakarta, Indonesia",
   email: "abiyyihanan@gmail.com",
   linkedin: "https://www.linkedin.com/in/hanan-abiyyi",
-  languages: ["English", "Indonesian", "Japanese (business)"],
+  languages: ["English", "Indonesian"],
   intro: "Hi, I'm Hanan, a software engineer in Jakarta.",
   heroSub:
     "Electrical engineering background. I work where software meets hardware.",
