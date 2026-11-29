@@ -1,0 +1,234 @@
+import { describe, expect, it } from "vitest";
+import { createRng } from "../lab/rng";
+import { createFactory, stepFactory, type FactoryState } from "./factory";
+import { runTool, TOOLS } from "./tools";
+
+function deepFreeze<T>(value: T): T {
+  if (value !== null && typeof value === "object") {
+    Object.freeze(value);
+    for (const key of Object.keys(value)) {
+      deepFreeze((value as Record<string, unknown>)[key]);
+    }
+  }
+  return value;
+}
+
+function makeWarmedFactory(seed = 42, ticks = 20): FactoryState {
+  const rng = createRng(seed);
+  let state = createFactory(rng);
+  for (let t = 0; t < ticks; t++) state = stepFactory(state, rng);
+  return state;
+}
+
+describe("TOOLS JSON schemas", () => {
+  it("exposes all 6 tools with valid JSON Schema parameter objects", () => {
+    const names = TOOLS.map((t) => t.name);
+    expect(new Set(names).size).toBe(6);
+    expect(names).toEqual([
+      "getLineStatus",
+      "getStation",
+      "injectFault",
+      "repairStation",
+      "setLineSpeed",
+      "explainAlarm",
+    ]);
+
+    for (const tool of TOOLS) {
+      expect(tool.description.length).toBeGreaterThan(5);
+      expect(tool.parameters.type).toBe("object");
+      expect(tool.parameters.additionalProperties).toBe(false);
+      expect(Array.isArray(tool.parameters.required)).toBe(true);
+      for (const req of tool.parameters.required) {
+        expect(Object.hasOwn(tool.parameters.properties, req)).toBe(true);
+      }
+    }
+  });
+});
+
+describe("read-only tools", () => {
+  it("getLineStatus returns same state reference and 1-decimal rounded scores", () => {
+    const state = makeWarmedFactory();
+    const res = runTool(state, "getLineStatus", {});
+    expect(res.state).toBe(state);
+    expect(res.result.ok).toBe(true);
+    if (!res.result.ok) return;
+
+    const stations = res.result.data.stations as Array<Record<string, unknown>>;
+    expect(stations).toHaveLength(5);
+    for (const st of stations) {
+      expect(typeof st.id).toBe("string");
+      expect(typeof st.name).toBe("string");
+      expect(typeof st.flow).toBe("string");
+      expect(typeof st.status).toBe("string");
+      expect(typeof st.score).toBe("number");
+      const score = st.score as number;
+      expect(Number(score.toFixed(1))).toBe(score);
+    }
+    expect(res.result.data.packed).toBe(state.packed);
+    expect(res.result.data.rejected).toBe(state.rejected);
+    expect(res.result.data.packedLastMinute).toBe(state.packedLastMinute);
+    expect(res.result.data.speedPercent).toBe(100);
+  });
+
+  it("getStation returns same state reference and cloned station telemetry", () => {
+    const state = makeWarmedFactory();
+    const res = runTool(state, "getStation", { id: "capper" });
+    expect(res.state).toBe(state);
+    expect(res.result.ok).toBe(true);
+    if (!res.result.ok) return;
+
+    expect(res.result.data.id).toBe("capper");
+    expect(res.result.data.name).toBe("Capper");
+    expect(res.result.data.status).toBe("healthy");
+    expect(res.result.data.flow).toBe("running");
+    expect(res.result.data.stopReason).toBeNull();
+    expect(res.result.data.fault).toBeNull();
+    expect(res.result.data.reading).toBeDefined();
+    expect(res.result.data.z).toBeDefined();
+  });
+
+  it("explainAlarm describes healthy and faulted stations clearly without em dashes", () => {
+    const healthyState = makeWarmedFactory();
+    const healthyRes = runTool(healthyState, "explainAlarm", { id: "filler" });
+    expect(healthyRes.state).toBe(healthyState);
+    expect(healthyRes.result.ok).toBe(true);
+    if (healthyRes.result.ok) {
+      const text = healthyRes.result.data.explanation as string;
+      expect(text).toContain("Filler");
+      expect(text).toMatch(/temperature|vibration|current/);
+      expect(text).toContain("within its normal range");
+      expect(text).toContain("5 readings");
+      expect(text).toContain("healthy");
+      expect(text).not.toContain("\u2014");
+    }
+
+    const cases = [
+      ["capper", "Capper", "bearing", "vibration"],
+      ["packer", "Case packer", "overheating", "temperature"],
+      ["filler", "Filler", "jam", "current"],
+    ] as const;
+
+    for (const [id, name, kind, sensor] of cases) {
+      const rng = createRng(42);
+      let s = createFactory(rng);
+      const inj = runTool(s, "injectFault", { id, kind });
+      expect(inj.result.ok).toBe(true);
+      s = inj.state;
+      for (let t = 0; t < 16; t++) s = stepFactory(s, rng);
+      const exp = runTool(s, "explainAlarm", { id });
+      expect(exp.state).toBe(s);
+      expect(exp.result.ok).toBe(true);
+      if (exp.result.ok) {
+        const text = exp.result.data.explanation as string;
+        expect(text).toContain(name);
+        expect(text).toContain(sensor);
+        expect(text).toContain("5 readings");
+        expect(text).toMatch(/drifting|faulty/);
+        expect(text).not.toContain("\u2014");
+      }
+    }
+  });
+});
+
+describe("mutating tools", () => {
+  it("injectFault, repairStation, and setLineSpeed update state properly", () => {
+    let state = makeWarmedFactory();
+
+    const healthyRepair = runTool(state, "repairStation", { id: "capper" });
+    expect(healthyRepair.state).toBe(state);
+    expect(healthyRepair.result.ok).toBe(true);
+    if (healthyRepair.result.ok) {
+      expect(healthyRepair.result.data.started).toBe(false);
+    }
+
+    const faulted = runTool(state, "injectFault", {
+      id: "capper",
+      kind: "jam",
+    });
+    expect(faulted.result.ok).toBe(true);
+    state = faulted.state;
+
+    const inspect = runTool(state, "getStation", { id: "capper" });
+    expect(inspect.result.ok).toBe(true);
+    if (inspect.result.ok) {
+      expect(inspect.result.data.stopReason).toBe("jam");
+      expect(inspect.result.data.flow).toBe("stopped");
+      expect(inspect.result.data.fault).toEqual({ kind: "jam", age: 0 });
+    }
+
+    const repaired = runTool(state, "repairStation", { id: "capper" });
+    expect(repaired.result.ok).toBe(true);
+    expect(repaired.state).not.toBe(state);
+    if (repaired.result.ok) {
+      expect(repaired.result.data.started).toBe(true);
+    }
+
+    const sped = runTool(repaired.state, "setLineSpeed", { percent: 115 });
+    expect(sped.result.ok).toBe(true);
+    expect(sped.state.speedPercent).toBe(115);
+  });
+});
+
+describe("tool validation and immutability", () => {
+  it("rejects all invalid inputs with ok false and unchanged state", () => {
+    const state = deepFreeze(makeWarmedFactory());
+    const invalidCases: Array<[string, unknown]> = [
+      ["reboot", {}],
+      ["getLineStatus", null],
+      ["getLineStatus", undefined],
+      ["getLineStatus", []],
+      ["getLineStatus", "capper"],
+      ["getLineStatus", 123],
+      ["getLineStatus", { extra: 1 }],
+      ["getLineStatus", JSON.parse('{"toString": 1}')],
+      ["getStation", {}],
+      ["getStation", { id: "capper", extra: 1 }],
+      ["getStation", { id: 123 }],
+      ["getStation", { id: "boiler" }],
+      ["repairStation", {}],
+      ["repairStation", { id: "boiler" }],
+      ["explainAlarm", {}],
+      ["explainAlarm", { id: true }],
+      ["injectFault", { id: "capper" }],
+      ["injectFault", { kind: "jam" }],
+      ["injectFault", { id: "capper", kind: true }],
+      ["injectFault", { id: "capper", kind: "explosion" }],
+      ["setLineSpeed", {}],
+      ["setLineSpeed", { percent: 80, extra: 1 }],
+      ["setLineSpeed", { percent: "100" }],
+      ["setLineSpeed", { percent: true }],
+      ["setLineSpeed", { percent: NaN }],
+      ["setLineSpeed", { percent: Infinity }],
+      ["setLineSpeed", { percent: -Infinity }],
+      ["setLineSpeed", { percent: 75.5 }],
+      ["setLineSpeed", { percent: 49 }],
+      ["setLineSpeed", { percent: 121 }],
+      ["setLineSpeed", { percent: -10 }],
+    ];
+
+    for (const [name, args] of invalidCases) {
+      const res = runTool(state, name, args);
+      expect(res.state, `${name}(${JSON.stringify(args)})`).toBe(state);
+      expect(res.result.ok, `${name}(${JSON.stringify(args)})`).toBe(false);
+      if (!res.result.ok) {
+        expect(res.result.error.length).toBeGreaterThan(3);
+      }
+    }
+  });
+
+  it("never mutates deep-frozen state across valid tool calls", () => {
+    let state = deepFreeze(makeWarmedFactory());
+    for (const [name, args] of [
+      ["getLineStatus", {}],
+      ["getStation", { id: "infeed" }],
+      ["explainAlarm", { id: "infeed" }],
+      ["setLineSpeed", { percent: 90 }],
+      ["injectFault", { id: "filler", kind: "bearing" }],
+      ["repairStation", { id: "filler" }],
+    ] as const) {
+      const res = runTool(state, name, args);
+      expect(res.result.ok).toBe(true);
+      state = deepFreeze(res.state);
+    }
+  });
+});
