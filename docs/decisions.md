@@ -40,3 +40,5 @@ Settled with Hanan in the design review of 2026-11-29. Newest decisions go at th
 ## Process
 
 - **D24.** Antigravity workers (`agy acp`) take well-specified milestones; Claude writes briefs, reviews and re-runs every check. The antislop delivery gate and a scripted click-through run before anything is called done.
+- **D25. Factory review (Sonnet, 2026-11-29).** Fixed before the UI: named constants, no silent fault overwrite, stronger tests. Repair timing kept (the station runs again on the 16th tick, 4 s). Cycle times round up to whole ticks (packer about 14 percent slower than its spec); accepted, documented in code.
+- **D26. Phase 2 to-do from that review:** map tool schemas to Gemini's schema subset (no `additionalProperties`, no empty `properties`) or use `parametersJsonSchema`; one shared `validateArgs(name, args)` reused by the Pages Function; one-sentence tool descriptions (fault effects, 100 = normal speed, station order); round floats in tool results; reject inherited properties in args; add buffers and stop reasons to `getLineStatus`.
