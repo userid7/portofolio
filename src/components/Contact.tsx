@@ -4,10 +4,7 @@ import { Section } from "./Section";
 export function Contact() {
   return (
     <Section id="contact" number="05" title="Contact">
-      <p className="reveal max-w-[24ch] font-serif text-h2-sm md:text-h2">
-        Open to Software Engineer and AI Engineer roles.
-      </p>
-      <ul className="mt-8">
+      <ul>
         <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-rule py-4">
           <span className="label text-muted">Email</span>
           <a
