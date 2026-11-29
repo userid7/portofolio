@@ -54,74 +54,83 @@ export const TOOLS = [
 export type ToolDeclaration = (typeof TOOLS)[number];
 export type ToolName = ToolDeclaration["name"];
 
-const ok = (state: S, data: Data): R => ({ state, result: { ok: true, data } });
-const err = (state: S, error: string): R => ({
-  state,
-  result: { ok: false, error },
-});
+const res = (state: S, result: ToolResult): R => ({ state, result });
+const ok = (state: S, data: Data) => res(state, { ok: true, data });
 
 function readEnum<T extends string>(v: unknown, list: readonly T[], k: string) {
   if (typeof v !== "string") return new Error(`${k} must be a string.`);
   return list.find((x) => x === v) ?? new Error(`Unknown ${k} "${v}".`);
 }
 
-function readSpeed(v: unknown) {
-  if (typeof v !== "number" || !Number.isInteger(v))
-    return new Error("percent must be an integer.");
-  if (v < 50 || v > 120) return new Error("percent must be 50 to 120.");
-  return v;
-}
-
 /** Validate arguments against TOOLS schemas and execute a factory tool purely. */
 export function runTool(s: S, name: string, args: unknown): R {
+  const fail = (error: string) => res(s, { ok: false, error });
   const spec = TOOLS.find((t) => t.name === name);
-  if (!spec) return err(s, `Unknown tool "${name}".`);
+  if (!spec) return fail(`Unknown tool "${name}".`);
   if (typeof args !== "object" || args === null || Array.isArray(args))
-    return err(s, `Arguments for ${name} must be an object.`);
+    return fail(`Arguments for ${name} must be an object.`);
   const raw = args as Data;
   const { properties, required } = spec.parameters;
   const extra = Object.keys(raw).find((k) => !Object.hasOwn(properties, k));
-  if (extra) return err(s, `Unexpected argument "${extra}" for ${name}.`);
+  if (extra) return fail(`Unexpected argument "${extra}" for ${name}.`);
   const miss = required.find((k) => raw[k] === undefined);
-  if (miss) return err(s, `Missing argument "${miss}" for ${name}.`);
-  if (spec.name === "getLineStatus") {
-    const stations = s.stations.map((st) => ({
-      id: st.spec.id,
-      name: st.spec.name,
-      flow: st.flow,
-      status: st.status,
-      score: Math.round(st.score * 10) / 10,
-    }));
-    const { packed, rejected, packedLastMinute, speedPercent } = s;
-    const data = { stations, packed, rejected, packedLastMinute, speedPercent };
-    return ok(s, data);
+  if (miss) return fail(`Missing argument "${miss}" for ${name}.`);
+  const onSt = (fn: (id: f.StationId, st: f.StationState) => R): R => {
+    const id = readEnum(raw.id, f.STATION_IDS, "station id");
+    if (id instanceof Error) return fail(id.message);
+    const st = f.getStationById(s, id);
+    return st ? fn(id, st) : fail(`Unknown station id "${id}".`);
+  };
+  const tool = spec.name;
+  switch (tool) {
+    case "getLineStatus": {
+      const stations = s.stations.map((st) => {
+        const { id, name } = st.spec;
+        const score = Math.round(st.score * 10) / 10;
+        return { id, name, flow: st.flow, status: st.status, score };
+      });
+      const { packed, rejected, packedLastMinute, speedPercent } = s;
+      const d = { stations, packed, rejected, packedLastMinute, speedPercent };
+      return ok(s, d);
+    }
+    case "setLineSpeed": {
+      const p = raw.percent;
+      if (typeof p !== "number" || !Number.isInteger(p))
+        return fail("percent must be an integer.");
+      if (p < 50 || p > 120) return fail("percent must be 50 to 120.");
+      const next = f.setLineSpeed(s, p);
+      return ok(next, { speedPercent: p, message: `Line speed set to ${p}%.` });
+    }
+    case "getStation":
+      return onSt((id, st) => {
+        const { score, status, flow, stopReason, z } = st;
+        const reading = { ...st.readings.at(-1) };
+        const fault = st.fault ? { ...st.fault } : null;
+        const base = { id, name: st.spec.name, reading, z: { ...z }, fault };
+        return ok(s, { ...base, score, status, flow, stopReason });
+      });
+    case "explainAlarm":
+      return onSt((id, st) =>
+        ok(s, { id, status: st.status, explanation: f.explainStation(st) }),
+      );
+    case "repairStation":
+      return onSt((id) => {
+        const { state, started, message } = f.repairStation(s, id);
+        return ok(state, { id, started, message });
+      });
+    case "injectFault":
+      return onSt((id, st) => {
+        const kind = readEnum(raw.kind, f.FAULT_KINDS, "fault kind");
+        if (kind instanceof Error) return fail(kind.message);
+        const n = st.spec.name;
+        if (st.stopReason === "repair") return fail(`${n} is being repaired.`);
+        if (st.fault) return fail(`${n} already has a fault; repair it first.`);
+        const next = f.injectFault(s, id, kind);
+        return ok(next, { id, kind, message: next.events.at(-1)?.message });
+      });
+    default: {
+      const neverTool: never = tool;
+      return fail(`Unknown tool "${neverTool}".`);
+    }
   }
-  if (spec.name === "setLineSpeed") {
-    const p = readSpeed(raw.percent);
-    if (p instanceof Error) return err(s, p.message);
-    const next = f.setLineSpeed(s, p);
-    return ok(next, { speedPercent: p, message: `Line speed set to ${p}%.` });
-  }
-  const id = readEnum(raw.id, f.STATION_IDS, "station id");
-  if (id instanceof Error) return err(s, id.message);
-  const st = f.getStationById(s, id);
-  if (!st) return err(s, `Unknown station id "${id}".`);
-  if (spec.name === "getStation") {
-    const { score, status, flow, stopReason } = st;
-    const reading = { ...(st.readings.at(-1) ?? st.spec.nominal) };
-    const fault = st.fault ? { ...st.fault } : null;
-    const base = { id, name: st.spec.name, reading, z: { ...st.z }, fault };
-    return ok(s, { ...base, score, status, flow, stopReason });
-  }
-  if (spec.name === "explainAlarm")
-    return ok(s, { id, status: st.status, explanation: f.explainStation(st) });
-  if (spec.name === "repairStation") {
-    const out = f.repairStation(s, id);
-    return ok(out.state, { id, started: out.started, message: out.message });
-  }
-  const kind = readEnum(raw.kind, f.FAULT_KINDS, "fault kind");
-  if (kind instanceof Error) return err(s, kind.message);
-  const next = f.injectFault(s, id, kind);
-  const message = next.events.at(-1)?.message ?? `Injected ${kind} on ${id}.`;
-  return ok(next, { id, kind, message });
 }

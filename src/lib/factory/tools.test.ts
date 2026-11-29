@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createRng } from "../lab/rng";
 import { createFactory, stepFactory, type FactoryState } from "./factory";
-import { runTool, TOOLS } from "./tools";
+import { runTool, TOOLS, type ToolName } from "./tools";
 
 function deepFreeze<T>(value: T): T {
   if (value !== null && typeof value === "object") {
@@ -167,6 +167,38 @@ describe("mutating tools", () => {
     expect(sped.result.ok).toBe(true);
     expect(sped.state.speedPercent).toBe(115);
   });
+
+  it("rejects injectFault when a station already has a fault or is being repaired", () => {
+    const initial = makeWarmedFactory();
+    const faulted = runTool(initial, "injectFault", {
+      id: "capper",
+      kind: "bearing",
+    });
+    expect(faulted.result.ok).toBe(true);
+
+    const overwrite = runTool(faulted.state, "injectFault", {
+      id: "capper",
+      kind: "overheating",
+    });
+    expect(overwrite.state).toBe(faulted.state);
+    expect(overwrite.result).toEqual({
+      ok: false,
+      error: "Capper already has a fault; repair it first.",
+    });
+
+    const repairing = runTool(faulted.state, "repairStation", { id: "capper" });
+    expect(repairing.result.ok).toBe(true);
+
+    const duringRepair = runTool(repairing.state, "injectFault", {
+      id: "capper",
+      kind: "jam",
+    });
+    expect(duringRepair.state).toBe(repairing.state);
+    expect(duringRepair.result).toEqual({
+      ok: false,
+      error: "Capper is being repaired.",
+    });
+  });
 });
 
 describe("tool validation and immutability", () => {
@@ -174,6 +206,9 @@ describe("tool validation and immutability", () => {
     const state = deepFreeze(makeWarmedFactory());
     const invalidCases: Array<[string, unknown]> = [
       ["reboot", {}],
+      ["__proto__", {}],
+      ["constructor", {}],
+      ["toString", {}],
       ["getLineStatus", null],
       ["getLineStatus", undefined],
       ["getLineStatus", []],
@@ -185,6 +220,9 @@ describe("tool validation and immutability", () => {
       ["getStation", { id: "capper", extra: 1 }],
       ["getStation", { id: 123 }],
       ["getStation", { id: "boiler" }],
+      ["getStation", { id: "__proto__" }],
+      ["getStation", { id: "constructor" }],
+      ["getStation", { id: "toString" }],
       ["repairStation", {}],
       ["repairStation", { id: "boiler" }],
       ["explainAlarm", {}],
@@ -230,5 +268,29 @@ describe("tool validation and immutability", () => {
       expect(res.result.ok).toBe(true);
       state = deepFreeze(res.state);
     }
+  });
+
+  it("returns JSON-safe results for every tool that survive round-tripping", () => {
+    let state = makeWarmedFactory();
+    const calls: Array<readonly [ToolName, Record<string, unknown>]> = [
+      ["getLineStatus", {}],
+      ["injectFault", { id: "capper", kind: "bearing" }],
+      ["getStation", { id: "capper" }],
+      ["explainAlarm", { id: "capper" }],
+      ["repairStation", { id: "capper" }],
+      ["setLineSpeed", { percent: 110 }],
+    ];
+    expect(new Set(calls.map(([name]) => name)).size).toBe(TOOLS.length);
+
+    for (const [name, args] of calls) {
+      const res = runTool(state, name, args);
+      expect(res.result.ok).toBe(true);
+      expect(JSON.parse(JSON.stringify(res.result))).toEqual(res.result);
+      state = res.state;
+    }
+
+    const invalid = runTool(state, "getStation", { id: "unknown" });
+    expect(invalid.result.ok).toBe(false);
+    expect(JSON.parse(JSON.stringify(invalid.result))).toEqual(invalid.result);
   });
 });
