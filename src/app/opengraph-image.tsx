@@ -8,7 +8,6 @@ export const contentType = "image/png";
 
 // Typographic card in the light palette; uses the renderer's built-in font (no font fetch at build).
 export default function Image() {
-  const { before, emphasis, after } = profile.headline;
   return new ImageResponse(
     <div
       style={{
@@ -42,7 +41,7 @@ export default function Image() {
           letterSpacing: -2,
         }}
       >
-        {before + emphasis + after}
+        {profile.title}
       </div>
       <div
         style={{

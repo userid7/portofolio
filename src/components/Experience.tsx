@@ -6,7 +6,7 @@ import { Section } from "./Section";
 
 export function Experience() {
   return (
-    <Section id="experience" number="04" title="Experience and skills">
+    <Section id="experience" label="Experience" title="Experience and skills">
       <div className="lg:grid lg:grid-cols-12 lg:gap-6">
         <ol className="ml-1 border-l border-rule lg:col-span-7">
           {experience.map((role, index) => (

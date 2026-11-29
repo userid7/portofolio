@@ -7,7 +7,7 @@ export function Work() {
   return (
     <Section
       id="work"
-      number="02"
+      label="Selected work"
       title="Selected work"
       note={`${projects.length} case studies`}
     >

@@ -6,35 +6,35 @@ import { ThemeToggle } from "./ThemeToggle";
 
 export function TopBar() {
   return (
-    <header className="sticky top-0 z-20 border-b border-rule bg-paper">
-      <div className="wrap relative flex h-14 items-center justify-between gap-2">
+    <header className="sticky top-0 z-20 border-b border-rule bg-bg">
+      <div className="wrap relative flex h-16 items-center justify-between gap-3">
         <Link
           href="/"
-          className="font-serif text-lg font-semibold whitespace-nowrap hover:text-accent"
+          className="inline-flex min-h-11 items-center text-lg font-semibold tracking-[-0.01em] whitespace-nowrap"
         >
           {profile.name}
         </Link>
-        <div className="flex items-center gap-1 md:gap-2">
-          <nav aria-label="Sections" className="hidden md:block">
-            <ul className="flex">
-              {sections.map((s) => (
-                <li key={s.id}>
-                  <a
-                    href={`/#${s.id}`}
-                    className="flex min-h-11 items-center px-2 text-small hover:text-accent lg:px-3"
-                  >
-                    {s.label}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </nav>
+        <nav aria-label="Sections" className="hidden md:block">
+          <ul className="flex gap-1">
+            {sections.map((s) => (
+              <li key={s.id}>
+                <a
+                  href={`/#${s.id}`}
+                  className="inline-flex min-h-11 items-center rounded-full px-3 text-small hover:bg-band"
+                >
+                  {s.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="flex items-center gap-1">
           <ThemeToggle />
           <MobileMenu />
           <a
             href={profile.cvPath}
             download
-            className="btn btn-cv px-3 py-0 md:px-4"
+            className="btn btn-primary ml-1 px-4"
           >
             <span className="sm:hidden">CV</span>
             <span className="hidden sm:inline">Download CV</span>

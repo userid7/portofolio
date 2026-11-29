@@ -4,7 +4,7 @@ import { Section } from "./Section";
 
 export function About() {
   return (
-    <Section id="about" number="01" title="About">
+    <Section id="about" label="About me" title={profile.aboutTitle}>
       <div className="grid gap-10 lg:grid-cols-12 lg:gap-6">
         <p className="reveal max-w-[62ch] text-lead-sm md:text-lead lg:col-span-7">
           {profile.about}

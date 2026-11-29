@@ -1,41 +1,41 @@
 export interface Profile {
   name: string;
+  /** The hero's big title. */
   title: string;
   location: string;
   email: string;
   linkedin: string;
   languages: string[];
-  /** Hero H1, split so one phrase can be set in italic. */
-  headline: { before: string; emphasis: string; after: string };
+  /** Short greeting beside the hero title. */
+  intro: string;
+  /** One line under the greeting; also the site description. */
   heroSub: string;
+  aboutTitle: string;
   about: string;
   focus: string[];
   education: string;
   cvPath: string;
-  /** shortcut: placeholder until the real domain is known; used for canonical, sitemap and JSON-LD. */
+  /** shortcut: placeholder until the Cloudflare domain is known; used for canonical, sitemap and JSON-LD. */
   siteUrl: string;
 }
 
 export const profile: Profile = {
   name: "Hanan Abiyyi",
-  title: "Software Engineer / AI Engineer",
+  title: "Software Engineer",
   location: "Jakarta, Indonesia",
   email: "abiyyihanan@gmail.com",
   linkedin: "https://www.linkedin.com/in/hanan-abiyyi",
   languages: ["English", "Indonesian", "Japanese (business)"],
-  headline: {
-    before: "I build AI that does ",
-    emphasis: "useful work",
-    after: ".",
-  },
+  intro: "Hi, I'm Hanan, a software engineer in Jakarta.",
   heroSub:
-    "Software and AI engineer in Jakarta. LLM tool calling, real-time systems and small models that run at the edge.",
+    "Electrical engineering background. I work where software meets hardware.",
+  aboutTitle: "I like knowing what happens under the code.",
   about:
-    "I started in embedded and industrial IoT, moved into real-time backend systems, and now build LLM applications that act on real data through tool calling. I have led a developer team at Samsung Research Indonesia and worked with international and Japanese-speaking teams. I like systems that are small, observable and honest about what they can do.",
+    "I studied electrical engineering, so I like knowing how the hardware under my code behaves. I've written embedded C++ for IoT devices, programs for robots and drones, backend services in Go and Python, desktop software in C#, and lately LLM applications that use tools to work with real data. I'm happiest on teams that ship carefully and keep learning.",
   focus: [
-    "LLM applications and tool calling (MCP)",
-    "Real-time audio and speech systems",
-    "Edge and IoT",
+    "Backend and real-time services",
+    "Embedded, IoT and robotics software",
+    "LLM applications with tool calling",
   ],
   education:
     "Bachelor of Electrical Engineering, Hasanuddin University, Indonesia",
@@ -43,10 +43,9 @@ export const profile: Profile = {
   siteUrl: "https://example.com",
 };
 
-/** Facts shown in the hero strip (and repeated in About on mobile). */
+/** Facts shown under the hero. */
 export const facts: { label: string; value: string; href?: string }[] = [
   { label: "Based in", value: profile.location },
-  { label: "Experience", value: "5+ years, embedded to LLM" },
   { label: "Languages", value: profile.languages.join(", ") },
   { label: "Email", value: profile.email, href: `mailto:${profile.email}` },
 ];

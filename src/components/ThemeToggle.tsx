@@ -22,10 +22,11 @@ export function ThemeToggle() {
     <button
       type="button"
       onClick={toggle}
-      className="label inline-flex min-h-11 min-w-11 items-center justify-center px-2 hover:text-accent"
+      className="inline-flex min-h-11 items-center rounded-full px-3 text-small hover:bg-band"
     >
-      <span className="when-light">Dark mode</span>
-      <span className="when-dark">Light mode</span>
+      <span className="when-light">Dark</span>
+      <span className="when-dark">Light</span>
+      <span className="sr-only"> theme</span>
     </button>
   );
 }

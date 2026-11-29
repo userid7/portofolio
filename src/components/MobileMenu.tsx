@@ -21,13 +21,13 @@ export function MobileMenu() {
         }
       }}
     >
-      <summary className="label flex min-h-11 cursor-pointer list-none items-center px-2 hover:text-accent [&::-webkit-details-marker]:hidden">
+      <summary className="inline-flex min-h-11 cursor-pointer list-none items-center rounded-full px-3 text-small hover:bg-band [&::-webkit-details-marker]:hidden">
         <span className="group-open:hidden">Menu</span>
         <span className="hidden group-open:inline">Close</span>
       </summary>
       <nav
         aria-label="Sections"
-        className="absolute inset-x-0 top-full border-y border-ink bg-paper"
+        className="absolute inset-x-0 top-full border-b border-rule bg-bg"
       >
         <ul className="wrap py-2">
           {sections.map((s) => (
@@ -35,7 +35,7 @@ export function MobileMenu() {
               <a
                 href={`/#${s.id}`}
                 onClick={close}
-                className="flex min-h-11 items-center border-b border-rule hover:text-accent"
+                className="flex min-h-12 items-center border-b border-rule text-lead last:border-0"
               >
                 {s.label}
               </a>

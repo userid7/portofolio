@@ -2,7 +2,6 @@ import { profile } from "@/data/profile";
 import { FactStrip } from "./FactStrip";
 
 export function Hero() {
-  const { before, emphasis, after } = profile.headline;
   return (
     <section
       aria-labelledby="hero-title"
@@ -21,9 +20,7 @@ export function Hero() {
             id="hero-title"
             className="font-serif text-display-sm tracking-[-0.02em] md:text-display"
           >
-            {before}
-            <em>{emphasis}</em>
-            {after}
+            {profile.title}
           </h1>
           <p className="mt-6 max-w-[62ch] text-lead-sm text-muted md:text-lead">
             {profile.heroSub}

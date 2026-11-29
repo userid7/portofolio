@@ -79,3 +79,30 @@ export const projects: Project[] = [
       "WebSocket backend capacity is orchestrated by the Azure VM scale manager, and releases ship through Docker-based CI/CD.",
   },
 ];
+
+export interface OtherProject {
+  name: string;
+  summary: string;
+  stack: string[];
+}
+
+/** Smaller projects from the CV, shown as a compact list without detail pages. */
+export const otherProjects: OtherProject[] = [
+  {
+    name: "Multi-agent AI framework",
+    summary:
+      "A LangGraph agent graph with swappable agent configurations on a self-hosted Qwen model.",
+    stack: ["Python", "LangGraph", "vLLM", "LiteLLM"],
+  },
+  {
+    name: "Package dimension scanner",
+    summary:
+      "Depth-camera object detection that cut dimensioning time by threefold.",
+    stack: ["Python", "OpenCV"],
+  },
+  {
+    name: "IoT manufacturing process monitoring",
+    summary: "Real-time monitoring with sensors and edge devices.",
+    stack: ["Python", "MQTT", "InfluxDB", "Grafana"],
+  },
+];
