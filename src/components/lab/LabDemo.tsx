@@ -154,6 +154,7 @@ export function LabDemo({ description }: { description: string }) {
               paused={!running}
               selectedId={selectedId}
               theme={theme}
+              onSelect={setSelectedId}
             />
           ) : (
             <div className="h-full p-4">
@@ -163,7 +164,7 @@ export function LabDemo({ description }: { description: string }) {
         </div>
         <figcaption className="mt-3 text-small text-muted">
           <span className="sr-only">{description} </span>
-          Simulated data. Drag to turn the view.
+          Simulated data. Click a machine to pick it, drag to turn the view.
         </figcaption>
       </figure>
       <div className="lg:col-span-5">

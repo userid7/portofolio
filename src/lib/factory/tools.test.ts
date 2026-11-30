@@ -98,7 +98,7 @@ describe("read-only tools", () => {
       expect(text).toMatch(/temperature|vibration|current/);
       expect(text).toContain("within its normal range");
       expect(text).toContain("5 readings");
-      expect(text).toContain("healthy");
+      expect(text).toContain("running normally");
       expect(text).not.toContain("\u2014");
     }
 
@@ -123,7 +123,7 @@ describe("read-only tools", () => {
         expect(text).toContain(name);
         expect(text).toContain(sensor);
         expect(text).toContain("5 readings");
-        expect(text).toMatch(/drifting|faulty/);
+        expect(text).toMatch(/a warning|a fault/);
         expect(text).not.toContain("\u2014");
       }
     }

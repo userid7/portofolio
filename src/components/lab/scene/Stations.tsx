@@ -1,7 +1,7 @@
 "use client";
 
 import { Edges } from "@react-three/drei";
-import { useFrame, useThree } from "@react-three/fiber";
+import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Fragment, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { FactoryState, StationId } from "../../../lib/factory/factory";
@@ -162,11 +162,35 @@ type Props = {
   paused: boolean;
   selectedId: StationId | null;
   theme: Theme;
+  onSelect?: (id: StationId) => void;
 };
 
+/** Pixels the pointer may travel between down and up and still count as a click, not an orbit drag. */
+const CLICK_SLOP = 5;
+
 /** Five bottling stations, connecting conveyors, stack lights, and selection ring. */
-export function Stations({ state, paused, selectedId, theme }: Props) {
+export function Stations({
+  state,
+  paused,
+  selectedId,
+  theme,
+  onSelect,
+}: Props) {
   const invalidate = useThree((s) => s.invalidate);
+  const canvasEl = useThree((s) => s.gl.domElement);
+  const pick = (id: StationId) => ({
+    onClick: (e: ThreeEvent<MouseEvent>) => {
+      e.stopPropagation();
+      if (e.delta <= CLICK_SLOP) onSelect?.(id);
+    },
+    onPointerOver: (e: ThreeEvent<PointerEvent>) => {
+      e.stopPropagation();
+      canvasEl.style.cursor = "pointer";
+    },
+    onPointerOut: () => {
+      canvasEl.style.cursor = "";
+    },
+  });
   const sh = useMemo(() => createShared(), []);
   const mats = useMemo(() => {
     const p = PALETTE[theme];
@@ -258,7 +282,7 @@ export function Stations({ state, paused, selectedId, theme }: Props) {
               {parts(CONVEYOR_PARTS)}
             </group>
           )}
-          <group position={[L.stationX(i), 0, 0]}>
+          <group position={[L.stationX(i), 0, 0]} {...pick(id)}>
             {parts(STATION_PARTS[id])}
             {id === "capper" && (
               <group ref={capperRef} position={[0, 1.12, 0]}>

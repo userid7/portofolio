@@ -2,9 +2,9 @@ import type { Status } from "@/lib/lab/detector";
 import type { StationState } from "@/lib/factory/factory";
 
 export const STATUS_TEXT: Record<Status, string> = {
-  healthy: "Healthy",
-  drifting: "Drifting",
-  faulty: "Faulty",
+  healthy: "Normal",
+  drifting: "Warning",
+  faulty: "Fault",
 };
 
 export const STATUS_COLOR: Record<Status, string> = {
@@ -17,7 +17,7 @@ export const STATUS_COLOR: Record<Status, string> = {
 export function flowText(st: StationState): string {
   if (st.flow === "stopped") {
     if (st.stopReason === "repair") return "Under repair";
-    if (st.stopReason === "tripped") return "Tripped";
+    if (st.stopReason === "tripped") return "Stopped itself for safety";
     return "Stopped by a jam";
   }
   if (st.flow === "starved") return "Waiting for bottles";

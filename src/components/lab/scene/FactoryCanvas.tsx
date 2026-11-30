@@ -1,12 +1,12 @@
 "use client";
 
 import { OrbitControls, OrthographicCamera } from "@react-three/drei";
-import { Canvas, useThree } from "@react-three/fiber";
-import { useEffect, useMemo } from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { FactoryState, StationId } from "../../../lib/factory/factory";
 import { Bottles } from "./Bottles";
-import { computeOrthoZoom } from "./layout";
+import { computeOrthoZoom, stationX } from "./layout";
 import { Stations } from "./Stations";
 
 export interface FactoryCanvasProps {
@@ -14,6 +14,7 @@ export interface FactoryCanvasProps {
   paused: boolean;
   selectedId: StationId | null;
   theme: "light" | "dark";
+  onSelect?: (id: StationId) => void;
 }
 
 const DEG = Math.PI / 180;
@@ -80,10 +81,37 @@ function SceneRig({ theme }: { theme: "light" | "dark" }) {
   );
 }
 
+const LABEL_Y = 2.35;
+
+/** Keeps the HTML name pill above the selected machine. (drei's Html stayed empty under React 19.3.) */
+function LabelTracker({
+  index,
+  place,
+}: {
+  index: number;
+  place: (x: number, y: number) => void;
+}) {
+  const v = useMemo(() => new THREE.Vector3(), []);
+  useFrame(({ camera, size }) => {
+    if (index < 0) return;
+    v.set(stationX(index), LABEL_Y, 0).project(camera);
+    place(((v.x + 1) / 2) * size.width, ((1 - v.y) / 2) * size.height);
+  });
+  return null;
+}
+
 /** Decorative 3D view of the five-station bottling line. */
 export default function FactoryCanvas(props: FactoryCanvasProps) {
+  const label = useRef<HTMLSpanElement>(null);
+  const place = (x: number, y: number) => {
+    if (label.current)
+      label.current.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+  };
+  const index = props.state.stations.findIndex(
+    (s) => s.spec.id === props.selectedId,
+  );
   return (
-    <div className="h-full w-full" aria-hidden="true">
+    <div className="relative h-full w-full" aria-hidden="true">
       <Canvas
         orthographic
         flat
@@ -97,7 +125,16 @@ export default function FactoryCanvas(props: FactoryCanvasProps) {
         <SceneRig theme={props.theme} />
         <Stations {...props} />
         <Bottles state={props.state} paused={props.paused} />
+        <LabelTracker index={index} place={place} />
       </Canvas>
+      {index >= 0 && (
+        <span
+          ref={label}
+          className="pointer-events-none absolute top-0 left-0 rounded-full bg-ink px-3 py-1 text-pill font-medium whitespace-nowrap text-bg"
+        >
+          {props.state.stations[index]?.spec.name}
+        </span>
+      )}
     </div>
   );
 }

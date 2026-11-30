@@ -1,9 +1,38 @@
 /** Copy for The Lab section. The demo itself lives in src/components/lab. */
-export const lab = {
+import type { FaultKind, StationId } from "@/lib/factory/factory";
+
+export const lab: {
+  title: string;
+  note: string;
+  steps: readonly (readonly [string, string])[];
+  stationRoles: Record<StationId, string>;
+  faultHints: Record<FaultKind, string>;
+  diagramDescription: string;
+  whyTitle: string;
+  why: readonly string[];
+} = {
   title: "A small factory you can break",
   note: "Everything here is simulated in your browser. No real machines, and nothing is sent anywhere.",
-  intro:
-    "A five-station bottling line with a tiny anomaly detector on every machine. Pick a station, inject a fault, and watch the line back up, the detector raise an alarm and the machine trip. Then send a repair.",
+  /** Three steps for a first-time visitor, shown above the demo. */
+  steps: [
+    ["Pick a machine.", "Click it in the picture or in the list."],
+    ["Break it.", "Choose a fault and press Inject. Watch the line back up."],
+    ["Fix it.", "Press Send repair."],
+  ],
+  /** One line per machine, in plain words. */
+  stationRoles: {
+    infeed: "Brings empty bottles",
+    filler: "Fills them",
+    capper: "Puts the caps on",
+    inspection: "Rejects bad ones",
+    packer: "Boxes them",
+  },
+  /** What each fault does, shown with the fault buttons. */
+  faultHints: {
+    bearing: "Shakes more and more",
+    overheating: "Gets hotter",
+    jam: "Stops dead",
+  },
   /** Text alternative for the 3D view and the 2D fallback drawing. */
   diagramDescription:
     "A drawing of a bottling line: infeed conveyor, filler, capper, vision inspection with a reject bin, and case packer, with bottles moving between them and a status light on each station.",

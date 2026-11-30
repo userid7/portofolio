@@ -43,3 +43,6 @@ next-env.d.ts
 CLAUDE_CODE_PROMPT.md
 font-specimen.html
 reference_1.png
+
+# Cloudflare local secrets
+.dev.vars

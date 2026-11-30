@@ -12,7 +12,16 @@ export function Lab() {
       note={lab.note}
       className="bg-band"
     >
-      <p className="mb-10 max-w-[60ch] text-lead">{lab.intro}</p>
+      <ol className="mb-10 grid gap-4 text-lead sm:grid-cols-3">
+        {lab.steps.map(([head, body], i) => (
+          <li key={head} className="border-t border-rule pt-3">
+            <span className="font-medium">
+              {i + 1}. {head}
+            </span>{" "}
+            <span className="text-muted">{body}</span>
+          </li>
+        ))}
+      </ol>
       <LabDemo description={lab.diagramDescription} />
       <div className="mt-12 grid gap-6 border-t border-rule pt-8 lg:grid-cols-12">
         <h3 className="text-h3 font-medium lg:col-span-4">{lab.whyTitle}</h3>

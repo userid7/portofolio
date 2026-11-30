@@ -124,16 +124,25 @@ function evaluate(st: Omit<StationState, "z" | "score" | "status">) {
   return { ...st, z, score, status: det.classify(score), scores };
 }
 
-/** Explain a station's worst sensor and current detector status in one sentence. */
+/** What a high reading looks like to a person standing next to the machine. */
+const SYMPTOM: Record<Sensor, string> = {
+  temperature: "is running hotter than usual",
+  vibration: "is shaking more than usual",
+  current: "is drawing more power than usual",
+};
+
+/** Explain a station's worst sensor and current detector status in plain words. */
 export function explainStation(st: StationState): string {
   let worst: Sensor = SENSORS[0];
   for (const s of SENSORS) if (st.z[s] > st.z[worst]) worst = s;
   const label = SENSOR_INFO[worst].label.toLowerCase();
   const dev = st.z[worst].toFixed(1);
   const n = Math.min(st.readings.length, det.WINDOW);
-  return st.status === "healthy"
-    ? `${st.spec.name} is healthy and within its normal range, with ${label} highest at ${dev} deviations over the last ${n} readings.`
-    : `${st.spec.name} ${label} is ${dev} deviations above its learned normal over the last ${n} readings, so it is ${st.status}.`;
+  const scale = `${dev} on the unusual scale (fault at ${det.THRESHOLDS.faulty}) over the last ${n} readings`;
+  if (st.status === "healthy")
+    return `${st.spec.name} is running normally. All readings are within its normal range; the most unusual is ${label} at ${scale}.`;
+  const verdict = st.status === "faulty" ? "a fault" : "a warning";
+  return `${st.spec.name} ${SYMPTOM[worst]}, so it shows ${verdict}. Its ${label} is ${scale}.`;
 }
 
 /** Look up a station in the factory state by id. */
@@ -209,7 +218,10 @@ function stepSensors(st: StationState, t: number, rng: Rng, e: FactoryEvent[]) {
     stopReason === null && next.status === "faulty" ? faultyTicks + 1 : 0;
   if (faultyTicks >= TRIP_TICKS) {
     stopReason = "tripped";
-    log("tripped", `${st.spec.name} tripped after 3 seconds faulty.`);
+    log(
+      "tripped",
+      `${st.spec.name} stopped itself for safety after 3 seconds at fault.`,
+    );
   }
   return { ...next, stopReason, faultyTicks };
 }

@@ -9,6 +9,7 @@ import {
   type FaultKind,
   type StationId,
 } from "@/lib/factory/factory";
+import { lab } from "@/data/lab";
 import { STATUS_COLOR, STATUS_TEXT, StatusMark, flowText } from "./status";
 
 const FAULT_LABEL: Record<FaultKind, string> = {
@@ -83,7 +84,12 @@ export function OperatorPanel(p: Props) {
                 onClick={() => p.onSelect(s.spec.id)}
                 className="flex min-h-11 w-full items-center justify-between gap-3 border-t border-rule px-2 text-left hover:bg-bg aria-pressed:bg-bg aria-pressed:font-medium"
               >
-                <span>{s.spec.name}</span>
+                <span className="py-1.5">
+                  <span className="block">{s.spec.name}</span>
+                  <span className="block text-muted font-normal">
+                    {lab.stationRoles[s.spec.id]}
+                  </span>
+                </span>
                 <span
                   className={`flex items-center gap-2 ${STATUS_COLOR[s.status]}`}
                 >
@@ -126,10 +132,11 @@ export function OperatorPanel(p: Props) {
         )}
         <div className="mt-3 flex justify-between">
           <span id="lab-score" className="text-muted">
-            Anomaly score
+            How unusual
           </span>
           <span className="font-mono tabular-nums">
-            {st.score.toFixed(1)} / {THRESHOLDS.faulty}
+            {st.score.toFixed(1)}{" "}
+            <span className="text-muted">(fault at {THRESHOLDS.faulty})</span>
           </span>
         </div>
         <div
@@ -164,8 +171,9 @@ export function OperatorPanel(p: Props) {
                   onChange={() => p.onFault(k)}
                   className="peer sr-only"
                 />
-                <span className="inline-flex min-h-11 items-center rounded-full border border-rule px-4 peer-checked:border-ink peer-checked:bg-ink peer-checked:text-bg peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink hover:border-ink">
-                  {FAULT_LABEL[k]}
+                <span className="inline-flex min-h-11 flex-col items-start justify-center rounded-2xl border border-rule px-4 py-1.5 peer-checked:border-ink peer-checked:bg-ink peer-checked:text-bg peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink hover:border-ink">
+                  <span>{FAULT_LABEL[k]}</span>
+                  <span className="opacity-80">{lab.faultHints[k]}</span>
                 </span>
               </label>
             ))}
