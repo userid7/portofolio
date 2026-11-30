@@ -55,3 +55,14 @@ Settled with Hanan in the design review of 2026-11-29. Newest decisions go at th
 - **D34. Limits count model calls**, not questions: 4 a minute and 12 a day per visitor, 250 a day site-wide.
 - **D35. When all models are out:** offline answers for common questions, built from the detector's explanation and clearly labelled; the operator panel always works.
 - **D36. English only.**
+
+## Lab crew and phase 2 review (2026-11-30)
+
+- **D37. The Lab crew.** Two small characters drawn in the machines' style: no fill (floor colour), a thin edge-coloured outline, softly curved line arms, no hands or legs. The **worker** wears a hard hat (low shell, one raised ridge, narrow brim, front peak) and reacts to the line: walks the walkway when all is normal, scratches its head with a "?" at a warning, jumps with a "!" at a fault, runs with both hands up when 3 or more stations are down, and works a repair from several spots (hammer front-left, tap front-right, a sweat break, a crouched last round). The **AI helper** (phase 2) is a smaller ball on a bamboo-copter propeller: it flies close and faces the visitor while thinking or answering, flies to the worker to point and light the job when a proposal is applied, and lounges asleep in its chair behind its desk when a limit is hit. Reference: `docs/lab-crew-prototype.html`. The worker ships now; the helper ships with phase 2. Both are decorative (`aria-hidden` canvas); the panel stays the accessible interface.
+- **D38. Repair takes 8 seconds** (`REPAIR_TICKS` 32), up from 4 (D25), so the worker's repair animation fits inside a real repair. The animation never drives the simulation; it follows it.
+- **D39. Phase 2 review outcomes** (Sonnet review of `docs/phase2-assistant.md`, accepted by Hanan). Supersedes D19, D21 and the per-minute part of D34:
+  - Limits are two daily KV counters (12 model calls a visitor, 250 site-wide), checked at the start of a question and updated once at the end; if KV fails the assistant refuses. No Workers rate-limiting binding (not available to Pages Functions). When a limit is hit the helper is shown asleep and the suggested questions get offline answers.
+  - Visitors in the EEA, UK and Switzerland get the offline answers (free-tier Gemini terms). Never attach billing to the Gemini project; use a personal AI Studio project.
+  - Act tools return `proposed_not_applied` to the model and drop no-op proposals; the grounding guard appends a fixed line instead of replacing the answer; answers are labelled with the line time they describe; one question at a time.
+  - Turnstile token per question; visitor key is the IP (IPv6 /64) HMAC'd with a secret; deployment details (function tsconfig, `_routes.json`, `.dev.vars` ignored, wrangler config) go in the phase 2 doc; evals start as 8 Vitest cases.
+  - A one-hour Gemini compatibility test runs before the function is built.
