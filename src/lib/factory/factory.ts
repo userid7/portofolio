@@ -9,7 +9,7 @@ export const HISTORY = 40;
 export const TRIP_TICKS = 12;
 export const MINUTE_TICKS = 240;
 export const EVENT_CAP = 50;
-export const REPAIR_TICKS = 16;
+export const REPAIR_TICKS = 32;
 
 export type StationId =
   "infeed" | "filler" | "capper" | "inspection" | "packer";
@@ -304,7 +304,7 @@ export function injectFault(s: FactoryState, id: StationId, kind: FaultKind) {
   return withEv(s, id, "fault_injected", msg, setSt(s, id, patch));
 }
 
-/** Start a 4 second repair on a faulted or stopped station; no-op if healthy. */
+/** Start a repair lasting 8 seconds on a faulted or stopped station; no-op if healthy. */
 export function repairStation(s: FactoryState, id: StationId): RepairOutcome {
   const t = getStationById(s, id);
   if (!t) throw new RangeError(`Unknown station "${id}".`);
@@ -313,7 +313,7 @@ export function repairStation(s: FactoryState, id: StationId): RepairOutcome {
     return skip(`${t.spec.name} is already under repair.`);
   if (!t.fault && !t.stopReason && t.status === "healthy")
     return skip(`${t.spec.name} is healthy and does not need repair.`);
-  const message = `Started a 4 second repair on ${t.spec.name}.`;
+  const message = `Started an 8 second repair on ${t.spec.name}.`;
   const stations = setSt(s, id, {
     stopReason: "repair",
     flow: "stopped",

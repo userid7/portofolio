@@ -12,6 +12,7 @@ import {
   repairStation,
   setLineSpeed,
   stepFactory,
+  TICK_SECONDS,
   TRIP_TICKS,
   type FactoryState,
   type FaultKind,
@@ -143,6 +144,8 @@ describe("factory jam and repair flow", () => {
     const packedBeforeRepair = state.packed;
     const repair = repairStation(state, "capper");
     expect(repair.started).toBe(true);
+    expect(REPAIR_TICKS * TICK_SECONDS).toBe(8);
+    expect(repair.message).toBe("Started an 8 second repair on Capper.");
     state = repair.state;
     expect(requireStation(state, "capper").flow).toBe("stopped");
     expect(requireStation(state, "capper").stopReason).toBe("repair");
