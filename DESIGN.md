@@ -97,7 +97,8 @@ Single page plus `/work/[slug]`. Top bar: name (left), section links (center, de
 - **Faults:** bearing wear (vibration drifts up), overheating (temperature climbs), jam (station stops, current spikes, line blocks and starves).
 - **Detector:** the existing rolling z-score detector per station: healthy, drifting, faulty.
 - **Operator panel (phase 1):** station list with status (shape + word + color), selected station readings and anomaly score, buttons: Inject fault (choose type), Send repair, Line speed slider, Play/Pause. An event log explains each alarm in one plain sentence ("Capper vibration is 4.1 deviations above its learned normal over the last 5 readings, so it is drifting."). All actions go through the factory tool layer (section 7).
-- **Assistant (phase 2):** a chat panel appears only when the assistant works. It calls the same tools. If the assistant is unavailable or a limit is hit, the panel says so in one line and the operator panel remains.
+- **Assistant (phase 2):** the Ask tab is always visible next to Controls. It calls the same tools and proposes changes as cards the visitor applies. When the AI is unavailable or a limit is hit, it shows the helper asleep and gives offline answers for the suggested questions. The operator panel always works.
+- **Crew:** a worker reacts to the line, and the AI helper character appears with phase 2 (D37, `docs/lab-crew-prototype.html`).
 - **Honesty:** a visible caption says all data is simulated in the browser.
 - **Performance and fallbacks:** the 3D bundle loads only when the Lab nears the viewport. Rendering pauses off-screen and when paused. DPR capped at 1.5. Reduced motion: the 3D view stays paused until Play. No WebGL: a static 2D line drawing with the same operator panel.
 - **Accessibility:** the canvas is decorative (`aria-hidden`) with a text description; the operator panel is the full accessible interface (keyboard, labels, live region for new alarms).

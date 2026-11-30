@@ -66,3 +66,4 @@ Settled with Hanan in the design review of 2026-11-29. Newest decisions go at th
   - Act tools return `proposed_not_applied` to the model and drop no-op proposals; the grounding guard appends a fixed line instead of replacing the answer; answers are labelled with the line time they describe; one question at a time.
   - Turnstile token per question; visitor key is the IP (IPv6 /64) HMAC'd with a secret; deployment details (function tsconfig, `_routes.json`, `.dev.vars` ignored, wrangler config) go in the phase 2 doc; evals start as 8 Vitest cases.
   - A one-hour Gemini compatibility test runs before the function is built.
+  - Also superseded by this entry: D16 "appears only when it works" (the Ask tab is always visible), D20's wording (the helper is shown asleep), the 5xx retry in D33 (dropped), and D31's 20 eval cases (start with 8). Error code for blocked regions: `region`.
