@@ -35,7 +35,7 @@ export const lab: {
   },
   /** Text alternative for the 3D view and the 2D fallback drawing. */
   diagramDescription:
-    "A drawing of a bottling line: infeed conveyor, filler, capper, vision inspection with a reject bin, and case packer, with bottles moving between them and a status light on each station.",
+    "A drawing of a bottling line: infeed conveyor, filler, capper, vision inspection with a reject bin, and case packer, with bottles moving between them and a status light on each station. A small worker walks the line, reacts to alarms and carries out repairs.",
   whyTitle: "Why a small model",
   why: [
     "The detector learns each machine's normal readings from 60 healthy samples and keeps 6 numbers per machine, so it fits on the device next to the machine.",

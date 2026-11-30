@@ -8,6 +8,7 @@ import type { FactoryState, StationId } from "../../../lib/factory/factory";
 import { Bottles } from "./Bottles";
 import { computeOrthoZoom, stationX } from "./layout";
 import { Stations } from "./Stations";
+import { Worker } from "./Worker";
 
 export interface FactoryCanvasProps {
   state: FactoryState;
@@ -125,6 +126,7 @@ export default function FactoryCanvas(props: FactoryCanvasProps) {
         <SceneRig theme={props.theme} />
         <Stations {...props} />
         <Bottles state={props.state} paused={props.paused} />
+        <Worker state={props.state} paused={props.paused} theme={props.theme} />
         <LabelTracker index={index} place={place} />
       </Canvas>
       {index >= 0 && (
