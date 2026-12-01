@@ -1,19 +1,25 @@
-import * as THREE from "three";
+import * as T from "three";
 
 export type WorkerTheme = "light" | "dark";
 export type BubbleKind = "?" | "!" | "!!";
+type Slot = "flat" | "line" | "ink" | "edge" | "shadow";
 
 export const WORKER_SCALE = 0.85;
 export const WALKWAY_Z = 1.25;
+/** Hand scale for raised arms, long enough to read at the Lab camera distance. */
+const RAISED_ARM = 1.8;
 
 const { PI, sin, cos, abs, sqrt } = Math;
-const NOOP: THREE.Object3D["raycast"] = () => {};
+const NOOP: T.Object3D["raycast"] = () => {};
 const PALETTE = {
   light: { floor: "#f4f4f2", edge: "#111111", shadow: 0.13 },
   dark: { floor: "#181818", edge: "#a3a3a0", shadow: 0.35 },
 } as const;
 
-function drawTex(kind: BubbleKind | "drop", floor: string, edge: string) {
+function drawTex(
+  kind: BubbleKind | "drop",
+  { floor, edge }: (typeof PALETTE)[WorkerTheme],
+) {
   const c = document.createElement("canvas");
   c.width = c.height = 160;
   const g = c.getContext("2d");
@@ -48,48 +54,44 @@ function drawTex(kind: BubbleKind | "drop", floor: string, edge: string) {
       g.fillText(kind, 80, 70);
     }
   }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  const tex = new T.CanvasTexture(c);
+  tex.colorSpace = T.SRGBColorSpace;
   tex.anisotropy = 4;
   return tex;
 }
 
 /** Theme-matched materials and canvas textures for the worker rig. */
 export function createWorkerMats(theme: WorkerTheme) {
-  const T = THREE;
   const p = PALETTE[theme];
-  const flat = new T.MeshBasicMaterial({ color: p.floor });
-  const line = new T.MeshBasicMaterial({ color: p.edge, side: T.BackSide });
-  const ink = new T.MeshBasicMaterial({ color: p.edge, side: T.DoubleSide });
-  const edge = new T.LineBasicMaterial({ color: p.edge });
-  const shadow = new T.MeshBasicMaterial({
-    color: "#000000",
-    transparent: true,
-    opacity: p.shadow,
-    depthWrite: false,
-  });
+  const basic = (color: string, side: T.Side = T.FrontSide) =>
+    new T.MeshBasicMaterial({ color, side });
   const tex = {
-    "?": drawTex("?", p.floor, p.edge),
-    "!": drawTex("!", p.floor, p.edge),
-    "!!": drawTex("!!", p.floor, p.edge),
-    drop: drawTex("drop", p.floor, p.edge),
+    "?": drawTex("?", p),
+    "!": drawTex("!", p),
+    "!!": drawTex("!!", p),
+    drop: drawTex("drop", p),
   };
-  const spr = (map: THREE.Texture) =>
+  const sprite = (map: T.Texture) =>
     new T.SpriteMaterial({ map, transparent: true, depthTest: false });
-  const say = spr(tex["?"]);
-  const drop = spr(tex.drop);
-  const all = [flat, line, ink, edge, shadow, say, drop];
+  const mats = {
+    flat: basic(p.floor),
+    line: basic(p.edge, T.BackSide),
+    ink: basic(p.edge, T.DoubleSide),
+    edge: new T.LineBasicMaterial({ color: p.edge }),
+    shadow: new T.MeshBasicMaterial({
+      color: "#000000",
+      transparent: true,
+      opacity: p.shadow,
+      depthWrite: false,
+    }),
+    say: sprite(tex["?"]),
+    drop: sprite(tex.drop),
+  };
   return {
-    flat,
-    line,
-    ink,
-    edge,
-    shadow,
+    ...mats,
     tex,
-    say,
-    drop,
     dispose: () => {
-      all.forEach((m) => m.dispose());
+      Object.values(mats).forEach((m) => m.dispose());
       Object.values(tex).forEach((t) => t.dispose());
     },
   };
@@ -99,16 +101,7 @@ export type WorkerMats = ReturnType<typeof createWorkerMats>;
 
 /** Build the line-drawn worker geometry hierarchy with no-op raycasting. */
 export function buildWorkerRig() {
-  const T = THREE;
-  const geos: THREE.BufferGeometry[] = [];
-  const track = <G extends THREE.BufferGeometry>(g: G) => {
-    geos.push(g);
-    return g;
-  };
-  const flatM: THREE.Mesh[] = [];
-  const lineM: THREE.Mesh[] = [];
-  const inkM: THREE.Mesh[] = [];
-  const edgeL: THREE.LineSegments[] = [];
+  const slots: [T.Mesh | T.LineSegments, Slot][] = [];
   const scene = new T.Group();
   const root = new T.Group();
   const body = new T.Group();
@@ -117,21 +110,30 @@ export function buildWorkerRig() {
   root.add(body);
   scene.add(root);
 
-  const add = (
-    g: THREE.BufferGeometry,
-    b: THREE.Mesh[],
-    p: THREE.Object3D = body,
-  ) => {
+  const add = (g: T.BufferGeometry, slot: Slot, p: T.Object3D = body) => {
     const m = new T.Mesh(g);
     p.add(m);
-    b.push(m);
+    slots.push([m, slot]);
     return m;
   };
-  const edged = (g: THREE.BufferGeometry, p: THREE.Object3D) => {
-    const m = add(track(g), flatM, p);
-    const l = new T.LineSegments(track(new T.EdgesGeometry(g, 20)));
+  /** Flat fill plus a slightly larger back-face copy that reads as the outline. */
+  const outlined = (
+    g: T.BufferGeometry,
+    p: T.Object3D,
+    x: number,
+    y: number,
+    z: number,
+  ) => {
+    const m = add(g, "flat", p);
+    add(g, "line", m).scale.set(x, y, z);
+    return m;
+  };
+  /** Flat fill plus crease edges drawn as lines. */
+  const edged = (g: T.BufferGeometry, p: T.Object3D) => {
+    const m = add(g, "flat", p);
+    const l = new T.LineSegments(new T.EdgesGeometry(g, 20));
     m.add(l);
-    edgeL.push(l);
+    slots.push([l, "edge"]);
     return m;
   };
 
@@ -139,46 +141,47 @@ export function buildWorkerRig() {
   const by = 0.32;
   const hr = 0.215;
   const hh = 0.17;
-  const ballG = track(new T.SphereGeometry(1, 32, 24));
-  const ball = add(ballG, flatM);
+  const ballG = new T.SphereGeometry(1, 32, 24);
+  const grow = 1 + 0.018 / r;
+  const ball = outlined(ballG, body, grow, grow, grow);
   ball.position.set(0, by, 0);
   ball.scale.setScalar(r);
-  add(ballG, lineM, ball).scale.setScalar(1 + 0.018 / r);
 
   const fz = (dx: number, dy: number) =>
     sqrt(r * r - dx * dx - dy * dy) + 0.004;
   for (const s of [-1, 1] as const) {
-    const e = add(ballG, inkM);
+    const e = add(ballG, "ink");
     e.position.set(s * r * 0.3, by + r * 0.18, fz(r * 0.3, r * 0.18));
     e.scale.set(r * 0.1, r * 0.15, r * 0.06);
   }
-  const smG = track(new T.TorusGeometry(r * 0.17, r * 0.03, 6, 20, PI));
-  const sm = add(smG, inkM);
+  const sm = add(new T.TorusGeometry(r * 0.17, r * 0.03, 6, 20, PI), "ink");
   sm.position.set(0, by - r * 0.08, fz(0, r * 0.08));
   sm.rotation.z = PI;
 
   const hat = new T.Group();
   hat.position.set(0, 0.56, 0);
   body.add(hat);
-  const shG = track(new T.SphereGeometry(1, 32, 16, 0, 2 * PI, 0, PI / 2));
-  const sh = add(shG, flatM, hat);
-  sh.scale.set(hr, hh, hr * 1.08);
-  add(shG, lineM, sh).scale.set(1.08, 1.1, 1.08);
-  const rgG = track(new T.TorusGeometry(1, 0.11, 8, 40, PI));
-  const rg = add(rgG, flatM, hat);
+  const shell = new T.SphereGeometry(1, 32, 16, 0, 2 * PI, 0, PI / 2);
+  outlined(shell, hat, 1.08, 1.1, 1.08).scale.set(hr, hh, hr * 1.08);
+  const rg = outlined(
+    new T.TorusGeometry(1, 0.11, 8, 40, PI),
+    hat,
+    1.04,
+    1.04,
+    1.35,
+  );
   rg.rotation.y = PI / 2;
   rg.scale.set(hr * 1.08, hh + 0.006, 0.17);
-  add(rgG, lineM, rg).scale.set(1.04, 1.04, 1.35);
   const br = edged(
     new T.CylinderGeometry(hr + 0.035, hr + 0.035, 0.012, 40),
     hat,
   );
   br.position.y = 0.004;
   br.scale.z = 1.08;
-  const pkS = new T.Shape();
-  pkS.absellipse(0, 0, 0.19, 0.14, 0, PI, false);
+  const peak = new T.Shape();
+  peak.absellipse(0, 0, 0.19, 0.14, 0, PI, false);
   const pk = edged(
-    new T.ExtrudeGeometry(pkS, {
+    new T.ExtrudeGeometry(peak, {
       depth: 0.014,
       bevelEnabled: false,
       curveSegments: 24,
@@ -194,12 +197,12 @@ export function buildWorkerRig() {
     const hand = new T.Group();
     hand.rotation.z = s * 0.5;
     pivot.add(hand);
-    const c = new T.QuadraticBezierCurve3(
+    const curve = new T.QuadraticBezierCurve3(
       new T.Vector3(0, 0, 0),
       new T.Vector3(s * 0.22 * 0.28, -0.11, 0),
       new T.Vector3(0, -0.22, 0),
     );
-    add(track(new T.TubeGeometry(c, 12, 0.012, 6, false)), inkM, hand);
+    add(new T.TubeGeometry(curve, 12, 0.012, 6, false), "ink", hand);
     body.add(pivot);
     return { pivot, hand };
   };
@@ -210,15 +213,14 @@ export function buildWorkerRig() {
   hammer.position.set(0, -0.23, 0);
   hammer.visible = false;
   armR.hand.add(hammer);
-  const hnd = add(
-    track(new T.CylinderGeometry(0.018, 0.018, 0.3, 8)),
-    inkM,
+  const handle = add(
+    new T.CylinderGeometry(0.018, 0.018, 0.3, 8),
+    "ink",
     hammer,
   );
-  hnd.position.z = 0.12;
-  hnd.rotation.x = PI / 2;
-  add(track(new T.BoxGeometry(0.16, 0.08, 0.08)), inkM, hammer).position.z =
-    0.27;
+  handle.position.z = 0.12;
+  handle.rotation.x = PI / 2;
+  add(new T.BoxGeometry(0.16, 0.08, 0.08), "ink", hammer).position.z = 0.27;
 
   const drop = new T.Sprite();
   const say = new T.Sprite();
@@ -229,20 +231,19 @@ export function buildWorkerRig() {
   drop.visible = say.visible = false;
   root.add(drop, say);
 
-  const shadow = new T.Mesh(
-    track(new T.CircleGeometry(0.26 * WORKER_SCALE, 24)),
+  const shadow = add(
+    new T.CircleGeometry(0.26 * WORKER_SCALE, 24),
+    "shadow",
+    scene,
   );
   shadow.rotation.x = -PI / 2;
   shadow.position.set(0, 0.004, WALKWAY_Z);
   shadow.renderOrder = 1;
-  scene.add(shadow);
 
-  const spG = track(new T.BoxGeometry(0.042, 0.042, 0.042));
-  const sparks = Array.from({ length: 6 }, () => {
-    const m = add(spG, inkM, scene);
-    m.visible = false;
-    return m;
-  });
+  const sparkG = new T.BoxGeometry(0.042, 0.042, 0.042);
+  const sparks = Array.from({ length: 6 }, () =>
+    Object.assign(add(sparkG, "ink", scene), { visible: false }),
+  );
 
   scene.traverse((o) => {
     o.raycast = NOOP;
@@ -255,15 +256,10 @@ export function buildWorkerRig() {
     armR,
     hammer,
     drop,
-    say,
     shadow,
     sparks,
     applyMats: (m: WorkerMats) => {
-      flatM.forEach((x) => (x.material = m.flat));
-      lineM.forEach((x) => (x.material = m.line));
-      inkM.forEach((x) => (x.material = m.ink));
-      edgeL.forEach((x) => (x.material = m.edge));
-      shadow.material = m.shadow;
+      slots.forEach(([o, k]) => (o.material = m[k]));
       drop.material = m.drop;
       say.material = m.say;
     },
@@ -285,7 +281,11 @@ export function buildWorkerRig() {
       }
       say.visible = true;
     },
-    dispose: () => geos.forEach((g) => g.dispose()),
+    dispose: () =>
+      scene.traverse((o) => {
+        if (o instanceof T.Mesh || o instanceof T.LineSegments)
+          o.geometry.dispose();
+      }),
   };
 }
 
@@ -299,6 +299,13 @@ export function walkPose(rig: WorkerRig, p: number, amp = 0.6, armAmp = 0.5) {
   rig.body.rotation.z = 0.06 * sin(p);
 }
 
+/** Stretch both arms up to the given shoulder rotations. */
+export function raiseArms(rig: WorkerRig, left: number, right: number) {
+  rig.armL.hand.scale.y = rig.armR.hand.scale.y = RAISED_ARM;
+  rig.armL.pivot.rotation.z = left;
+  rig.armR.pivot.rotation.z = right;
+}
+
 /** Swing the hammer arm and emit 6 edge-coloured sparks on the downstroke. */
 export function swingPose(
   rig: WorkerRig,
@@ -306,18 +313,17 @@ export function swingPose(
   f: number,
   amp: number,
   y: number,
-  sx: number,
-  dx: number,
-  sz: number,
+  x: number,
+  z: number,
 ) {
   const s = sin(t * f);
   rig.armR.pivot.rotation.x = -1.55 - amp * s;
   rig.sparks.forEach((m, k) => {
     m.visible = s < -0.55;
     m.position.set(
-      sx + dx + 0.22 * sin(k * 2.1 + t * 7),
+      x + 0.22 * sin(k * 2.1 + t * 7),
       (y + 0.1 * cos(k * 1.7 + t * 5)) * WORKER_SCALE,
-      sz,
+      z,
     );
   });
 }
