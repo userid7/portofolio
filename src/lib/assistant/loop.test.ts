@@ -128,6 +128,40 @@ describe("runLoop", () => {
     expect(typeof echoedCalls[1]?.id).toBe("string");
   });
 
+  it("uses the model's own text next to an act-only call and adds the Apply hint", async () => {
+    const events: AssistantEvent[] = [];
+    await runLoop({
+      question: "Did you fix it?",
+      history: [],
+      state: makeLine(true),
+      config: { apiKey: "k", models: ["m1"] },
+      deps: {
+        fetch: async () =>
+          jsonRes(
+            toolReply(
+              [
+                {
+                  id: "c1",
+                  type: "function",
+                  function: {
+                    name: "repairStation",
+                    arguments: '{"id":"capper"}',
+                  },
+                },
+              ],
+              { content: "Not yet. The Capper is still jammed." },
+            ),
+          ),
+        now: () => 1000,
+      },
+      emit: (e) => events.push(e),
+    });
+    expect(events.at(-1)).toMatchObject({
+      type: "answer",
+      text: "Not yet. The Capper is still jammed. Press Apply on the card.",
+    });
+  });
+
   it("short-circuits an act-only turn after one model call and formats singular and plural", async () => {
     const events1: AssistantEvent[] = [];
     const res1 = await runLoop({

@@ -185,10 +185,21 @@ export async function runLoop(input: RunLoopInput): Promise<LoopResult> {
     proposals = step.proposals;
     messages.push(...step.out);
     if (step.allAct && step.turnProposals > 0) {
-      return emitAnswer(
+      // The model may write its answer next to the act call; use it, else a template.
+      const said =
+        typeof reply.content === "string" ? reply.content.trim() : "";
+      const press =
         proposals === 1
-          ? "I suggest 1 change. Press Apply on the card."
-          : `I suggest ${proposals} changes. Press Apply on each card.`,
+          ? "Press Apply on the card."
+          : "Press Apply on each card.";
+      return emitAnswer(
+        said
+          ? `${guardAnswer(said, true)} ${said.includes("Apply") ? "" : press}`
+              .trim()
+              .slice(0, MAX_ANSWER_CHARS)
+          : proposals === 1
+            ? `I suggest 1 change. ${press}`
+            : `I suggest ${proposals} changes. ${press}`,
         activeModel,
       );
     }

@@ -15,9 +15,17 @@ const CLAIM_PATTERNS: readonly RegExp[] = [
   /\bis\s+now\s+running\s+at\b/i,
 ];
 
-/** Append a reminder when a proposal exists and the reply claims a change happened. */
+const NO_CARD_NOTE =
+  "\n\nNo change card was made. Ask me to do it and I will make one.";
+
+/** Claims of a proposal; only true when a card exists. */
+const PROPOSAL_CLAIM =
+  /\bi(?:\s+have|['\u2019]ve)?\s+(?:proposed|suggested|prepared|called|requested|queued|scheduled)\b|\bi\s+propose\b/i;
+
+/** Append a reminder when the reply claims a change happened, or claims a proposal that has no card. */
 export function guardAnswer(text: string, hasProposal: boolean): string {
-  if (!hasProposal) return text;
+  if (!hasProposal)
+    return PROPOSAL_CLAIM.test(text) ? `${text}${NO_CARD_NOTE}` : text;
   return CLAIM_PATTERNS.some((re) => re.test(text))
     ? `${text}${GUARD_NOTE}`
     : text;

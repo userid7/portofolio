@@ -47,4 +47,21 @@ describe("guardAnswer", () => {
       "I proposed repairing the Capper and slowing the line to 80%.";
     expect(guardAnswer(reply, true)).toBe(reply);
   });
+
+  it.each([
+    "I have proposed injecting a jam fault into the Filler station.",
+    "I propose repairing the Capper.",
+    "I've suggested setting the line speed to 120%.",
+    "I have called the repair tool to address the issue.",
+    "I've called for a repair to fix the wobbly part.",
+  ])("flags a proposal claim with no card for %j", (text) => {
+    expect(guardAnswer(text, false)).toBe(
+      `${text}\n\nNo change card was made. Ask me to do it and I will make one.`,
+    );
+  });
+
+  it("does not flag advice that claims no proposal", () => {
+    const advice = "You could repair the Capper to clear the jam.";
+    expect(guardAnswer(advice, false)).toBe(advice);
+  });
 });
