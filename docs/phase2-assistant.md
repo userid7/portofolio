@@ -1,6 +1,6 @@
 # Phase 2: the Lab assistant
 
-Status: design, reviewed, not built. Decisions D29 to D39 in `docs/decisions.md`. D39 lists the accepted review outcomes.
+Status: server function and Ask tab built and tested locally (2026-12-12); helper character and deploy pending. Decisions D29 to D39 and D47 in `docs/decisions.md`. D39 lists the accepted review outcomes.
 
 ## 1. Goal
 
