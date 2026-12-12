@@ -15,6 +15,7 @@ import {
 import { offlineAnswer, suggestionsFor } from "@/lib/assistant/offline";
 import { toSnapshot } from "@/lib/assistant/snapshot";
 import type { FactoryState } from "@/lib/factory/factory";
+import type { HelperInfo, HelperLastStatus } from "@/lib/lab/helper";
 import { AssistantTurnView } from "./AssistantTurn";
 import { streamAssistantQuestion } from "./assistantRequest";
 import { TurnstileError, useTurnstile } from "./turnstile";
@@ -32,6 +33,7 @@ export interface AssistantProps {
     tool: string,
     args: Record<string, unknown>,
   ) => ApplyResult;
+  readonly onHelper?: (info: HelperInfo) => void;
 }
 
 function mapTurnstileError(err: TurnstileError): ChatErrorCode {
@@ -41,7 +43,12 @@ function mapTurnstileError(err: TurnstileError): ChatErrorCode {
 }
 
 /** Ask bar and latest answer for the live simulated line. State lives here; the view is portalled into `slot`. */
-export default function Assistant({ state, slot, onApply }: AssistantProps) {
+export default function Assistant({
+  state,
+  slot,
+  onApply,
+  onHelper,
+}: AssistantProps) {
   const [chat, dispatch] = useReducer(chatReducer, initialChatState);
   const [draft, setDraft] = useState("");
   const [armed, setArmed] = useState(false);
@@ -52,6 +59,11 @@ export default function Assistant({ state, slot, onApply }: AssistantProps) {
   const abortRef = useRef<AbortController | null>(null);
   const seqRef = useRef(0);
   const stateRef = useRef(state);
+  const answeredRef = useRef<{ turnId: string | null; at: number | null }>({
+    turnId: null,
+    at: null,
+  });
+  const lastHelperRef = useRef<HelperInfo | null>(null);
 
   useEffect(() => {
     stateRef.current = state;
@@ -60,6 +72,48 @@ export default function Assistant({ state, slot, onApply }: AssistantProps) {
   useEffect(() => () => abortRef.current?.abort(), []);
 
   const busy = isBusy(chat);
+
+  useEffect(() => {
+    if (!onHelper) return;
+    const latestTurn = chat.turns.at(-1);
+    let lastStatus: HelperLastStatus = "none";
+    for (let i = chat.turns.length - 1; i >= 0; i--) {
+      const st = chat.turns[i]?.status;
+      if (st && st !== "streaming") {
+        lastStatus = st;
+        break;
+      }
+    }
+    let answeredAt: number | null = null;
+    if (latestTurn?.status === "done") {
+      if (answeredRef.current.turnId !== latestTurn.id) {
+        answeredRef.current = { turnId: latestTurn.id, at: Date.now() };
+      }
+      answeredAt = answeredRef.current.at;
+    } else if (
+      latestTurn?.status === "asleep" ||
+      latestTurn?.status === "error"
+    ) {
+      answeredRef.current = { turnId: null, at: null };
+    }
+    const next: HelperInfo = {
+      busy,
+      hasSteps: (latestTurn?.steps.length ?? 0) > 0,
+      lastStatus,
+      answeredAt,
+    };
+    const prev = lastHelperRef.current;
+    if (
+      !prev ||
+      prev.busy !== next.busy ||
+      prev.hasSteps !== next.hasSteps ||
+      prev.lastStatus !== next.lastStatus ||
+      prev.answeredAt !== next.answeredAt
+    ) {
+      lastHelperRef.current = next;
+      onHelper(next);
+    }
+  }, [chat, busy, onHelper]);
 
   async function send(raw: string, fromInput: boolean) {
     const question = raw.trim().slice(0, MAX_QUESTION_CHARS);

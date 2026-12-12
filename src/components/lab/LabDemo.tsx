@@ -1,8 +1,9 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  STATION_IDS,
   TICK_SECONDS,
   createFactory,
   stepFactory,
@@ -11,6 +12,12 @@ import {
 } from "@/lib/factory/factory";
 import { lab } from "@/data/lab";
 import { runTool } from "@/lib/factory/tools";
+import {
+  INITIAL_HELPER_INFO,
+  type HelperInfo,
+  type HelperJob,
+  type HelperState,
+} from "@/lib/lab/helper";
 import { createRng } from "@/lib/lab/rng";
 import { LineSchematic } from "./LineSchematic";
 import { OperatorPanel } from "./OperatorPanel";
@@ -21,6 +28,13 @@ import { emptyProduction, recordTick } from "./production";
 import { StatusMark } from "./status";
 
 const SEED = 2026;
+
+function isStationId(value: unknown): value is StationId {
+  return (
+    typeof value === "string" &&
+    (STATION_IDS as readonly string[]).includes(value)
+  );
+}
 
 function Loading() {
   return (
@@ -52,8 +66,14 @@ export function LabDemo({ description }: { description: string }) {
   const [deskSlot, setDeskSlot] = useState<HTMLDivElement | null>(null);
   const [phoneSlot, setPhoneSlot] = useState<HTMLDivElement | null>(null);
   const [userPlaying, setUserPlaying] = useState<boolean | null>(null);
+  const [helperInfo, setHelperInfo] = useState<HelperInfo>(INITIAL_HELPER_INFO);
+  const [helperJob, setHelperJob] = useState<HelperJob | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const figureRef = useRef<HTMLElement>(null);
+  const helper = useMemo<HelperState>(
+    () => ({ info: helperInfo, job: helperJob }),
+    [helperInfo, helperJob],
+  );
 
   const { reduced, theme, webgl, wide } = useBrowserEnv();
   const { onScreen, near } = useViewportVisibility(rootRef);
@@ -97,6 +117,19 @@ export function LabDemo({ description }: { description: string }) {
       return { ok: false, message: message || "No repair needed." };
     }
     return { ok: true, message };
+  }
+
+  /** Assistant proposals also trigger the helper's job highlight for station actions. */
+  function applyProposal(name: string, args: Record<string, unknown>) {
+    const res = act(name, args);
+    if (
+      res.ok &&
+      (name === "repairStation" || name === "injectFault") &&
+      isStationId(args.id)
+    ) {
+      setHelperJob({ id: args.id, at: Date.now() });
+    }
+    return res;
   }
 
   /** On phones the opened row would sit under the sticky picture, so bring it just below it. */
@@ -143,6 +176,7 @@ export function LabDemo({ description }: { description: string }) {
                 reduced={reduced}
                 selectedId={selectedId}
                 theme={theme}
+                helper={helper}
                 onSelect={selectFromScene}
                 onBreak={(id, kind) => {
                   setSelectedId(id);
@@ -196,7 +230,8 @@ export function LabDemo({ description }: { description: string }) {
             <Assistant
               state={sim.factory}
               slot={wide ? deskSlot : phoneSlot}
-              onApply={act}
+              onApply={applyProposal}
+              onHelper={setHelperInfo}
             />
           )}
         </div>

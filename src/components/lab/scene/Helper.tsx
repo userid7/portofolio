@@ -166,23 +166,22 @@ export function Helper({
 
     if (paused || reduced) {
       const now = runStaticSync();
-      // When demand-paused, wake up when a timed job or answer linger expires.
+      // When demand-paused, wake up when each timed job or answer linger expires.
       if (paused) {
         const deadlines: number[] = [];
         if (helper.job) deadlines.push(helper.job.at + JOB_DURATION_MS);
         if (helper.info.answeredAt !== null) {
           deadlines.push(helper.info.answeredAt + ANSWER_LINGER_MS);
         }
-        const nextDelay = deadlines
-          .map((t) => t - now)
-          .filter((ms) => ms > 0)
-          .sort((a, b) => a - b)[0];
-        if (nextDelay !== undefined) {
-          timers.push(
-            window.setTimeout(() => {
-              runStaticSync();
-            }, nextDelay + 25),
-          );
+        for (const deadline of deadlines) {
+          const delay = deadline - now;
+          if (delay > 0) {
+            timers.push(
+              window.setTimeout(() => {
+                runStaticSync();
+              }, delay + 25),
+            );
+          }
         }
       }
     } else {
