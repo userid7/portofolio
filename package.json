@@ -6,8 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p functions",
     "test": "vitest run",
+    "eval": "vitest run --config evals/vitest.config.mts",
     "format": "prettier --write .",
     "check": "npm run lint && npm run typecheck && npm test && npm run build"
   },
