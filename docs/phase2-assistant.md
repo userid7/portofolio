@@ -66,6 +66,8 @@ A visitor can tamper with their own snapshot; the only effect is on their own an
 
 **Compatibility spike, one hour, before the function is built.** A throwaway script runs, for each candidate model, a two-step loop with one read tool and one act tool. Record: whether the model needs a thought signature echoed back (a 400 otherwise), whether it returns parallel tool calls, whether ids are present, the shape of the 429 body, the `finish_reason` at the output cap. Read the free-tier numbers per model from AI Studio. Pick the chain from what passes. If the compatibility layer misbehaves, the native `generateContent` endpoint takes the same plain `fetch`.
 
+**Spike results (2026-12-12, D47).** All three tested Flash models pass the loop. Thought signatures arrive as `extra_content` on each tool call and must be echoed (stripped is a 400). Ids present, no parallel calls seen, `finish_reason: "length"` at the cap, and gemini-flash-latest can return empty text at a small cap. Starting chain: gemini-3.1-flash-lite, gemini-flash-lite-latest, gemini-flash-latest. Still open: the 429 body and free-tier numbers.
+
 ## 5. Limits (counted in model calls, D39)
 
 | Limit | Value | Where |
