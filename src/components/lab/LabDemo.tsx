@@ -14,7 +14,9 @@ import { runTool } from "@/lib/factory/tools";
 import { createRng } from "@/lib/lab/rng";
 import { LineSchematic } from "./LineSchematic";
 import { OperatorPanel } from "./OperatorPanel";
+import { ProductionPanel } from "./ProductionPanel";
 import { lineCaption } from "./caption";
+import { emptyProduction, recordTick } from "./production";
 import { StatusMark } from "./status";
 
 const SEED = 2026;
@@ -78,7 +80,7 @@ const noop = () => () => {};
 export function LabDemo({ description }: { description: string }) {
   const [sim, setSim] = useState(() => {
     const rng = createRng(SEED);
-    return { rng, factory: createFactory(rng) };
+    return { rng, factory: createFactory(rng), production: emptyProduction };
   });
   const [selectedId, setSelectedId] = useState<StationId>("capper");
   const [fault, setFault] = useState<FaultKind>("bearing");
@@ -129,7 +131,14 @@ export function LabDemo({ description }: { description: string }) {
     if (!running) return;
     const id = window.setInterval(
       () =>
-        setSim((s) => ({ rng: s.rng, factory: stepFactory(s.factory, s.rng) })),
+        setSim((s) => {
+          const factory = stepFactory(s.factory, s.rng);
+          return {
+            rng: s.rng,
+            factory,
+            production: recordTick(s.production, factory),
+          };
+        }),
       TICK_SECONDS * 1000,
     );
     return () => window.clearInterval(id);
@@ -138,7 +147,7 @@ export function LabDemo({ description }: { description: string }) {
   /** Every panel action goes through the same tool layer an assistant will use later. */
   function act(name: string, args: Record<string, unknown>) {
     const { state, result } = runTool(sim.factory, name, args);
-    setSim({ rng: sim.rng, factory: state });
+    setSim({ ...sim, factory: state });
     if (!result.ok) setFeedback(result.error);
     else {
       const message = (result.data as { message?: unknown }).message;
@@ -167,75 +176,75 @@ export function LabDemo({ description }: { description: string }) {
   const caption = lineCaption(sim.factory);
 
   return (
-    <div ref={rootRef} className="grid gap-6 lg:grid-cols-12">
-      {/* Sticky on phones too, so the visitor sees what their button did. */}
-      <figure
-        ref={figureRef}
-        className="sticky top-16 z-10 -mx-1 bg-band px-1 pt-2 pb-3 lg:top-24 lg:col-span-7 lg:self-start lg:pt-0"
-      >
-        <p className="mb-3 flex min-h-12 items-start gap-2 text-lead lg:min-h-0">
-          <span className="flex h-[1lh] items-center">
-            <StatusMark status={caption.status} />
-          </span>
-          {caption.text}
-        </p>
-        <div className="relative aspect-[2/1] overflow-hidden sm:aspect-[16/10] rounded-2xl border border-rule bg-bg">
-          {!near ? (
-            <Loading />
-          ) : webgl ? (
-            <FactoryCanvas
-              state={sim.factory}
-              paused={!running}
-              reduced={reduced}
-              selectedId={selectedId}
-              theme={theme}
-              onSelect={selectFromScene}
-              onBreak={(id, kind) => {
-                setSelectedId(id);
-                setFault(kind);
-                act("injectFault", { id, kind });
-              }}
-              onRepairAt={(id) => {
-                setSelectedId(id);
-                act("repairStation", { id });
-              }}
-            />
-          ) : (
-            <div className="h-full p-4">
-              <LineSchematic state={sim.factory} selectedId={selectedId} />
-            </div>
-          )}
+    <div ref={rootRef}>
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Sticky on phones too, so the visitor sees what their button did. */}
+        <figure
+          ref={figureRef}
+          className="sticky top-16 z-10 -mx-1 bg-band px-1 pt-2 pb-3 lg:top-24 lg:col-span-7 lg:self-start lg:pt-0"
+        >
+          <p className="mb-3 flex min-h-12 items-start gap-2 text-lead lg:min-h-0">
+            <span className="flex h-[1lh] items-center">
+              <StatusMark status={caption.status} />
+            </span>
+            {caption.text}
+          </p>
+          <div className="relative aspect-[2/1] overflow-hidden sm:aspect-[16/10] rounded-2xl border border-rule bg-bg">
+            {!near ? (
+              <Loading />
+            ) : webgl ? (
+              <FactoryCanvas
+                state={sim.factory}
+                paused={!running}
+                reduced={reduced}
+                selectedId={selectedId}
+                theme={theme}
+                onSelect={selectFromScene}
+                onBreak={(id, kind) => {
+                  setSelectedId(id);
+                  setFault(kind);
+                  act("injectFault", { id, kind });
+                }}
+                onRepairAt={(id) => {
+                  setSelectedId(id);
+                  act("repairStation", { id });
+                }}
+              />
+            ) : (
+              <div className="h-full p-4">
+                <LineSchematic state={sim.factory} selectedId={selectedId} />
+              </div>
+            )}
+          </div>
+          <figcaption className="mt-3 text-small text-muted">
+            <span className="sr-only">{description} </span>
+            <span className="block pointer-coarse:hidden">
+              {lab.canvasHint}
+            </span>
+            <span className="hidden pointer-coarse:block">
+              {lab.canvasHintTouch}
+            </span>
+          </figcaption>
+        </figure>
+        <div className="lg:col-span-5">
+          <OperatorPanel
+            state={sim.factory}
+            selectedId={selectedId}
+            fault={fault}
+            running={running}
+            playing={playing}
+            feedback={feedback}
+            onSelect={setSelectedId}
+            onFault={setFault}
+            onInject={() => act("injectFault", { id: selectedId, kind: fault })}
+            onRepair={() => act("repairStation", { id: selectedId })}
+            onSpeed={(percent) => act("setLineSpeed", { percent })}
+            onPlay={() => setUserPlaying(!playing)}
+          />
         </div>
-        <figcaption className="mt-3 text-small text-muted">
-          <span className="sr-only">{description} </span>
-          <span className="flex gap-6 text-ink tabular-nums">
-            <span>Packed {sim.factory.packed}</span>
-            <span>Rejected {sim.factory.rejected}</span>
-            <span>{sim.factory.packedLastMinute} a minute</span>
-          </span>
-          <span className="mt-1 block pointer-coarse:hidden">
-            {lab.canvasHint}
-          </span>
-          <span className="mt-1 hidden pointer-coarse:block">
-            {lab.canvasHintTouch}
-          </span>
-        </figcaption>
-      </figure>
-      <div className="lg:col-span-5">
-        <OperatorPanel
-          state={sim.factory}
-          selectedId={selectedId}
-          fault={fault}
-          running={running}
-          playing={playing}
-          feedback={feedback}
-          onSelect={setSelectedId}
-          onFault={setFault}
-          onInject={() => act("injectFault", { id: selectedId, kind: fault })}
-          onRepair={() => act("repairStation", { id: selectedId })}
-          onSpeed={(percent) => act("setLineSpeed", { percent })}
-          onPlay={() => setUserPlaying(!playing)}
-        />
+      </div>
+      <div className="mt-8">
+        <ProductionPanel state={sim.factory} production={sim.production} />
       </div>
     </div>
   );
