@@ -163,6 +163,7 @@ export function LabDemo({ description }: { description: string }) {
             <FactoryCanvas
               state={sim.factory}
               paused={!running}
+              reduced={reduced}
               selectedId={selectedId}
               theme={theme}
               onSelect={setSelectedId}

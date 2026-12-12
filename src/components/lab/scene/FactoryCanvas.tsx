@@ -13,6 +13,7 @@ import { Worker } from "./Worker";
 export interface FactoryCanvasProps {
   state: FactoryState;
   paused: boolean;
+  reduced?: boolean;
   selectedId: StationId | null;
   theme: "light" | "dark";
   onSelect?: (id: StationId) => void;
