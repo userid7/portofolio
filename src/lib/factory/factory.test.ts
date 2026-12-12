@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { THRESHOLDS, WINDOW } from "../lab/detector";
 import { createRng } from "../lab/rng";
 import {
   BUFFER_CAPACITY,
   createFactory,
   EVENT_CAP,
+  FAULT_SPEC,
   getStationById,
   HISTORY,
   injectFault,
@@ -11,6 +13,7 @@ import {
   REPAIR_TICKS,
   repairStation,
   setLineSpeed,
+  STATIONS,
   stepFactory,
   TICK_SECONDS,
   TRIP_TICKS,
@@ -21,6 +24,18 @@ import {
 } from "./factory";
 
 const SEEDS = [1, 7, 42, 2024, 99991];
+
+function cycleTicks(id: StationId): number {
+  const spec = STATIONS.find((s) => s.id === id);
+  if (!spec) throw new Error(`Missing spec "${id}".`);
+  return Math.ceil(spec.cycleSeconds / TICK_SECONDS);
+}
+
+function maxDetectTick(kind: FaultKind, threshold: number): number {
+  const perTick = FAULT_SPEC[kind][1] * TICK_SECONDS;
+  // Expected crossing tick plus margin for 60-sample baseline std variance and 5-sample window noise.
+  return Math.ceil((threshold * 1.35) / perTick + (WINDOW - 1) / 2 + 2);
+}
 
 function deepFreeze<T>(value: T): T {
   if (value !== null && typeof value === "object") {
@@ -94,7 +109,19 @@ describe("factory normal running", () => {
         expect(st.readings).toHaveLength(HISTORY);
         expect(st.scores).toHaveLength(HISTORY);
       }
-      expect(state.packed).toBeGreaterThan(300);
+      const bottleneckTicks = Math.max(
+        ...STATIONS.map((s) => Math.ceil(s.cycleSeconds / TICK_SECONDS)),
+      );
+      const pipelineTicks = STATIONS.reduce(
+        (sum, s) => sum + Math.ceil(s.cycleSeconds / TICK_SECONDS),
+        0,
+      );
+      expect(state.packed).toBeGreaterThanOrEqual(
+        Math.floor(((2000 - pipelineTicks) / bottleneckTicks) * 0.9),
+      );
+      expect(state.packed).toBeLessThanOrEqual(
+        Math.ceil(2000 / bottleneckTicks),
+      );
       expect(state.packedLastMinute).toBeGreaterThan(0);
       expect(state.packedLastMinute).toBeLessThanOrEqual(state.packed);
     },
@@ -121,7 +148,8 @@ describe("factory jam and repair flow", () => {
 
     let fillerBlockedTick = Infinity;
     let inspectionStarvedTick = Infinity;
-    for (let t = 2; t <= 40; t++) {
+    const maxBlockTicks = (BUFFER_CAPACITY + 2) * cycleTicks("filler");
+    for (let t = 2; t <= maxBlockTicks; t++) {
       state = stepFactory(state, rng);
       if (
         requireStation(state, "filler").flow === "blocked" &&
@@ -137,8 +165,8 @@ describe("factory jam and repair flow", () => {
       }
     }
 
-    expect(fillerBlockedTick).toBeLessThanOrEqual(40);
-    expect(inspectionStarvedTick).toBeLessThanOrEqual(40);
+    expect(fillerBlockedTick).toBeLessThanOrEqual(maxBlockTicks);
+    expect(inspectionStarvedTick).toBeLessThanOrEqual(maxBlockTicks);
     expect(state.buffers[1]).toBe(BUFFER_CAPACITY);
 
     const packedBeforeRepair = state.packed;
@@ -157,7 +185,10 @@ describe("factory jam and repair flow", () => {
     expect(requireStation(state, "capper").stopReason).toBeNull();
     expect(requireStation(state, "capper").fault).toBeNull();
 
-    for (let t = 0; t < 20; t++) state = stepFactory(state, rng);
+    const recoveryTicks =
+      (cycleTicks("capper") + cycleTicks("inspection") + cycleTicks("packer")) *
+      2;
+    for (let t = 0; t < recoveryTicks; t++) state = stepFactory(state, rng);
     const capper = requireStation(state, "capper");
     expect(capper.flow).toBe("running");
     expect(capper.status).toBe("healthy");
@@ -195,9 +226,17 @@ describe("factory progressive faults and protective trips", () => {
   it.each(SEEDS)(
     "detects bearing wear on filler and trips within 3s after faulty (seed %i)",
     (seed) => {
-      const res = measureFaultProgression(seed, "filler", "bearing");
-      expect(res.firstNotHealthy).toBeLessThanOrEqual(16);
-      expect(res.firstFaulty).toBeLessThanOrEqual(24);
+      const maxWarn = maxDetectTick("bearing", THRESHOLDS.drifting);
+      const maxFault = maxDetectTick("bearing", THRESHOLDS.faulty);
+      const res = measureFaultProgression(
+        seed,
+        "filler",
+        "bearing",
+        maxFault + TRIP_TICKS + 10,
+      );
+      expect(res.firstNotHealthy).toBeLessThanOrEqual(maxWarn);
+      expect(res.firstFaulty).toBeLessThanOrEqual(maxFault);
+      expect(res.firstNotHealthy).toBeLessThan(res.firstFaulty);
       const gap = res.tripTick - res.firstFaulty;
       expect(gap).toBeGreaterThanOrEqual(TRIP_TICKS - 1);
       expect(gap).toBeLessThanOrEqual(TRIP_TICKS);
@@ -210,9 +249,17 @@ describe("factory progressive faults and protective trips", () => {
   it.each(SEEDS)(
     "detects overheating on packer and trips within 3s after faulty (seed %i)",
     (seed) => {
-      const res = measureFaultProgression(seed, "packer", "overheating");
-      expect(res.firstNotHealthy).toBeLessThanOrEqual(16);
-      expect(res.firstFaulty).toBeLessThanOrEqual(24);
+      const maxWarn = maxDetectTick("overheating", THRESHOLDS.drifting);
+      const maxFault = maxDetectTick("overheating", THRESHOLDS.faulty);
+      const res = measureFaultProgression(
+        seed,
+        "packer",
+        "overheating",
+        maxFault + TRIP_TICKS + 10,
+      );
+      expect(res.firstNotHealthy).toBeLessThanOrEqual(maxWarn);
+      expect(res.firstFaulty).toBeLessThanOrEqual(maxFault);
+      expect(res.firstNotHealthy).toBeLessThan(res.firstFaulty);
       const gap = res.tripTick - res.firstFaulty;
       expect(gap).toBeGreaterThanOrEqual(TRIP_TICKS - 1);
       expect(gap).toBeLessThanOrEqual(TRIP_TICKS);
@@ -239,6 +286,8 @@ describe("factory speed and reject rate", () => {
     let faultRejected = 0;
     let healthyPacked = 0;
     let healthyRejected = 0;
+    const maxWindowTicks =
+      maxDetectTick("bearing", THRESHOLDS.faulty) + TRIP_TICKS + 10;
 
     for (const seed of SEEDS) {
       const faultRng = createRng(seed);
@@ -250,7 +299,7 @@ describe("factory speed and reject rate", () => {
       faultState = injectFault(faultState, "capper", "bearing");
 
       let windowTicks = 0;
-      for (let t = 0; t < 60; t++) {
+      for (let t = 0; t < maxWindowTicks; t++) {
         const next = stepFactory(faultState, faultRng);
         if (requireStation(next, "capper").stopReason === "tripped") break;
         faultState = next;

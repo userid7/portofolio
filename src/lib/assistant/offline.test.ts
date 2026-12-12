@@ -71,7 +71,9 @@ describe("offlineAnswer", () => {
       "filler",
       "bearing",
     );
-    for (let t = 0; t < 12; t++) warning = stepFactory(warning, rng);
+    // Step until the warning shows, so the test does not depend on the fault rate.
+    for (let t = 0; t < 400 && warning.stations[1]?.status === "healthy"; t++)
+      warning = stepFactory(warning, rng);
     const warnAnswer = offlineAnswer("Why did the line stop?", warning);
     expect(warnAnswer).toContain("running");
     expect(warnAnswer).toContain("Filler");
@@ -88,7 +90,12 @@ describe("offlineAnswer", () => {
       "overheating",
     );
     const tripRng = createRng(42);
-    for (let t = 0; t < 40; t++) tripped = stepFactory(tripped, tripRng);
+    for (
+      let t = 0;
+      t < 400 && tripped.stations[4]?.stopReason !== "tripped";
+      t++
+    )
+      tripped = stepFactory(tripped, tripRng);
     const tripAnswer = offlineAnswer("Why did the line stop?", tripped);
     expect(tripAnswer).toContain("Case packer");
     expect(tripAnswer).toContain("stopped itself for safety");

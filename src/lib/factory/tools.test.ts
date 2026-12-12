@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
+import { THRESHOLDS, WINDOW } from "../lab/detector";
 import { createRng } from "../lab/rng";
-import { createFactory, stepFactory, type FactoryState } from "./factory";
+import {
+  createFactory,
+  FAULT_SPEC,
+  STATIONS,
+  stepFactory,
+  TICK_SECONDS,
+  type FactoryState,
+} from "./factory";
 import { runTool, TOOLS, type ToolName } from "./tools";
+
+const WARMUP_TICKS = STATIONS.reduce(
+  (sum, s) => sum + Math.ceil(s.cycleSeconds / TICK_SECONDS),
+  0,
+);
 
 function deepFreeze<T>(value: T): T {
   if (value !== null && typeof value === "object") {
@@ -13,7 +26,7 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-function makeWarmedFactory(seed = 42, ticks = 20): FactoryState {
+function makeWarmedFactory(seed = 42, ticks = WARMUP_TICKS): FactoryState {
   const rng = createRng(seed);
   let state = createFactory(rng);
   for (let t = 0; t < ticks; t++) state = stepFactory(state, rng);
@@ -163,7 +176,15 @@ describe("read-only tools", () => {
       const inj = runTool(s, "injectFault", { id, kind });
       expect(inj.result.ok).toBe(true);
       s = inj.state;
-      for (let t = 0; t < 16; t++) s = stepFactory(s, rng);
+      const ticks =
+        kind === "jam"
+          ? WINDOW
+          : Math.ceil(
+              (THRESHOLDS.drifting * 1.4) /
+                (FAULT_SPEC[kind][1] * TICK_SECONDS) +
+                WINDOW,
+            );
+      for (let t = 0; t < ticks; t++) s = stepFactory(s, rng);
       const exp = runTool(s, "explainAlarm", { id });
       expect(exp.state).toBe(s);
       expect(exp.result.ok).toBe(true);

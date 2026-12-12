@@ -82,11 +82,11 @@ export interface RepairOutcome {
 
 type R3 = readonly [number, number, number];
 const SPEC_ROWS: readonly [StationId, string, number, R3, R3][] = [
-  ["infeed", "Infeed conveyor", 0.8, [36, 0.8, 4.5], [0.5, 0.025, 0.1]],
-  ["filler", "Filler", 1.0, [44, 1.6, 11.5], [0.6, 0.05, 0.25]],
-  ["capper", "Capper", 0.9, [52, 2.1, 9.0], [0.7, 0.06, 0.2]],
-  ["inspection", "Vision inspection", 0.7, [34, 0.4, 2.5], [0.4, 0.015, 0.06]],
-  ["packer", "Case packer", 1.1, [48, 1.9, 10.5], [0.6, 0.06, 0.22]],
+  ["infeed", "Infeed conveyor", 1.28, [36, 0.8, 4.5], [0.5, 0.025, 0.1]],
+  ["filler", "Filler", 1.6, [44, 1.6, 11.5], [0.6, 0.05, 0.25]],
+  ["capper", "Capper", 1.44, [52, 2.1, 9.0], [0.7, 0.06, 0.2]],
+  ["inspection", "Vision inspection", 1.12, [34, 0.4, 2.5], [0.4, 0.015, 0.06]],
+  ["packer", "Case packer", 1.76, [48, 1.9, 10.5], [0.6, 0.06, 0.22]],
 ];
 
 export const STATIONS: readonly StationSpec[] = SPEC_ROWS.map(
@@ -100,9 +100,9 @@ export const STATIONS: readonly StationSpec[] = SPEC_ROWS.map(
 );
 export const STATION_IDS: readonly StationId[] = STATIONS.map((s) => s.id);
 
-const FAULT_SPEC: Record<FaultKind, readonly [Sensor, number]> = {
-  bearing: ["vibration", 1.6],
-  overheating: ["temperature", 2.4],
+export const FAULT_SPEC: Record<FaultKind, readonly [Sensor, number]> = {
+  bearing: ["vibration", 0.96],
+  overheating: ["temperature", 1.44],
   jam: ["current", 0],
 };
 
