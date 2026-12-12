@@ -40,7 +40,6 @@ export function Footer() {
           <p>
             &copy; {new Date().getFullYear()} {profile.name}
           </p>
-          <p>Built with Next.js</p>
         </div>
       </div>
     </footer>

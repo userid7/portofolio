@@ -76,9 +76,9 @@ Single page plus `/work/[slug]`. Top bar: name (left), section links (center, de
 | Hero | Huge "Software Engineer" title bottom-left. Right column: a short intro line and contact links. Optional photo slot top-right, shown only when a real photo exists (no placeholder). Facts row below: location, languages, email. |
 | About (pill "About me") | H2 one-line statement left, About paragraph, then focus list as plain rows. |
 | Selected work (pill "Selected work") | First case study as the large inverse (black) card; the other four as band cards in a 2x2 grid. Each card: category pill, title, one-line summary, stack line, a small ↗ (it opens a page). Below: "Other projects" as compact rows (name, one line, stack). |
-| The Lab (pill "The Lab", band background) | Section header, then the 3D factory canvas (16px radius) with the operator panel beside it on desktop and below it on mobile. Caption: simulated data, why small models. |
+| The Lab (pill "The Lab", band background) | Section header, then the 3D factory canvas (16px radius) with the operator panel beside it on desktop and below it on mobile. Caption: plain-language status above the canvas, counters below. |
 | Experience (pill "Experience") | Full-width rows: role and company left, 2 to 4 bullets in muted small text, large years right. Then skills as three columns of grouped plain lists, then education. |
-| Contact (inverse footer) | "Let's talk." huge, email as the main link, LinkedIn and a "Download CV" pill. Bottom row: copyright and "Built with Next.js". |
+| Contact (inverse footer) | "Let's talk." huge, email as the main link, LinkedIn and a "Download CV" pill. Bottom row: copyright. |
 
 ## 5. Components
 
