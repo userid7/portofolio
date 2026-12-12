@@ -29,6 +29,8 @@ export const PALLET_OFFSET_X = 1.3;
 export const PALLET_TOP_Y = 0.16;
 export const FIT_WIDTH = 18.2;
 export const FIT_HEIGHT = 8.8;
+export const CAM_TARGET: [number, number, number] = [0.65, 0.9, 0];
+export const CAM_POS: [number, number, number] = [7.924, 15.007, 18.003];
 
 export type BottleTarget = { key: string; x: number; y: number; z: number };
 

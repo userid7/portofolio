@@ -11,11 +11,13 @@ import {
   type StationState,
 } from "../../../lib/factory/factory";
 import { workerHoverText } from "../../../lib/lab/crew";
+import { helperHoverText, type HelperMood } from "../../../lib/lab/helper";
 import { STATUS_COLOR, STATUS_TEXT, StatusMark } from "../status";
 
 export type HoverTarget =
   | { readonly kind: "station"; readonly id: StationId }
-  | { readonly kind: "worker" };
+  | { readonly kind: "worker" }
+  | { readonly kind: "helper"; readonly mood: HelperMood };
 
 const WRAP_PAD = 8;
 
@@ -76,19 +78,24 @@ interface Props {
   syncPosition: () => void;
 }
 
-/** Decorative hover readout near the pointer for a machine or the worker. */
+/** Decorative hover readout near the pointer for a machine, worker, or AI helper. */
 export function HoverCard({ state, target, cardRef, syncPosition }: Props) {
   useLayoutEffect(syncPosition, [target, state, syncPosition]);
 
-  if (target.kind === "worker") {
+  if (target.kind === "worker" || target.kind === "helper") {
+    const title = target.kind === "worker" ? "Worker" : "AI helper";
+    const line =
+      target.kind === "worker"
+        ? workerHoverText(state)
+        : helperHoverText(target.mood);
     return (
       <div
         ref={cardRef}
         aria-hidden="true"
         className="pointer-events-none absolute top-0 left-0 z-10 w-max max-w-60 rounded-2xl border border-rule bg-bg px-3 py-2 text-small text-ink"
       >
-        <p className="font-medium">Worker</p>
-        <p className="text-muted">{workerHoverText(state)}</p>
+        <p className="font-medium">{title}</p>
+        <p className="text-muted">{line}</p>
       </div>
     );
   }
