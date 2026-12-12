@@ -26,9 +26,8 @@ export interface ApplyResult {
 
 export interface AssistantProps {
   readonly state: FactoryState;
-  /** Where the ask bar renders: over the 3D picture on desktop, under it on phones. */
+  /** Where the ask bar renders: under the 3D picture (inside it on desktop, top of the panel on phones). */
   readonly slot: HTMLElement | null;
-  readonly overlay: boolean;
   readonly onApply: (
     tool: string,
     args: Record<string, unknown>,
@@ -42,12 +41,7 @@ function mapTurnstileError(err: TurnstileError): ChatErrorCode {
 }
 
 /** Ask bar and latest answer for the live simulated line. State lives here; the view is portalled into `slot`. */
-export default function Assistant({
-  state,
-  slot,
-  overlay,
-  onApply,
-}: AssistantProps) {
+export default function Assistant({ state, slot, onApply }: AssistantProps) {
   const [chat, dispatch] = useReducer(chatReducer, initialChatState);
   const [draft, setDraft] = useState("");
   const [armed, setArmed] = useState(false);
@@ -147,59 +141,18 @@ export default function Assistant({
   const earlier = chat.turns.length - 1;
   const shown = showEarlier ? chat.turns : latest ? [latest] : [];
   const arm = () => setArmed(true);
-  const auto = overlay ? "pointer-events-auto" : "";
 
   const view = (
     <div
       onFocusCapture={arm}
       onPointerDownCapture={arm}
-      className={
-        overlay
-          ? "pointer-events-none flex h-full flex-col justify-end gap-2"
-          : "flex flex-col gap-3"
-      }
+      className="flex flex-col gap-3"
     >
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {chat.liveAnnouncement}
       </p>
 
-      {latest && latest.id !== closedId && (
-        <section
-          aria-label="Latest answer"
-          className={`${auto} relative min-h-0 overflow-y-auto rounded-2xl border border-rule bg-bg p-4 pr-12 text-body`}
-        >
-          <button
-            type="button"
-            aria-label="Close the answer"
-            onClick={() => setClosedId(latest.id)}
-            className="absolute top-2 right-2 inline-flex size-10 items-center justify-center rounded-full text-lead text-muted hover:text-ink"
-          >
-            ×
-          </button>
-          {earlier > 0 && (
-            <button
-              type="button"
-              aria-expanded={showEarlier}
-              onClick={() => setShowEarlier((v) => !v)}
-              className="mb-3 inline-flex min-h-10 items-center text-small text-muted underline decoration-1 underline-offset-4 hover:text-ink"
-            >
-              {showEarlier ? "Hide" : "Show"} earlier questions ({earlier})
-            </button>
-          )}
-          <ol className="divide-y divide-rule">
-            {shown.map((turn) => (
-              <AssistantTurnView
-                key={turn.id}
-                turn={turn}
-                onApplyProposal={handleApplyProposal}
-                onDismissProposal={handleDismissProposal}
-              />
-            ))}
-          </ol>
-        </section>
-      )}
-
-      <div className={`${auto} flex flex-wrap gap-2`}>
+      <div className="flex flex-wrap gap-2">
         {suggestionsFor(state).map((q) => (
           <button
             key={q}
@@ -214,7 +167,7 @@ export default function Assistant({
       </div>
 
       <form
-        className={`${auto} flex items-center gap-2 rounded-full border border-rule bg-bg py-1.5 pr-1.5 pl-4 focus-within:border-ink`}
+        className="flex items-center gap-2 rounded-full border border-rule bg-bg py-1.5 pr-1.5 pl-4 focus-within:border-ink"
         onSubmit={(e) => {
           e.preventDefault();
           void send(draft, true);
@@ -247,14 +200,49 @@ export default function Assistant({
         </button>
       </form>
 
-      <div ref={turnstileRef} className={auto} />
+      <div ref={turnstileRef} />
       {turnstile.notice && (
         <p
-          className={`${auto} rounded-2xl bg-bg px-3 py-1 text-small text-muted`}
+          className="rounded-2xl bg-bg px-3 py-1 text-small text-muted"
           role="status"
         >
           {turnstile.notice}
         </p>
+      )}
+      {latest && latest.id !== closedId && (
+        <section
+          aria-label="Latest answer"
+          className="relative overflow-y-auto rounded-2xl lg:max-h-[34vh] border border-rule bg-bg p-4 pr-12 text-body"
+        >
+          <button
+            type="button"
+            aria-label="Close the answer"
+            onClick={() => setClosedId(latest.id)}
+            className="absolute top-2 right-2 inline-flex size-10 items-center justify-center rounded-full text-lead text-muted hover:text-ink"
+          >
+            ×
+          </button>
+          {earlier > 0 && (
+            <button
+              type="button"
+              aria-expanded={showEarlier}
+              onClick={() => setShowEarlier((v) => !v)}
+              className="mb-3 inline-flex min-h-10 items-center text-small text-muted underline decoration-1 underline-offset-4 hover:text-ink"
+            >
+              {showEarlier ? "Hide" : "Show"} earlier questions ({earlier})
+            </button>
+          )}
+          <ol className="divide-y divide-rule">
+            {shown.map((turn) => (
+              <AssistantTurnView
+                key={turn.id}
+                turn={turn}
+                onApplyProposal={handleApplyProposal}
+                onDismissProposal={handleDismissProposal}
+              />
+            ))}
+          </ol>
+        </section>
       )}
     </div>
   );

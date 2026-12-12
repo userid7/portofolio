@@ -159,12 +159,9 @@ export function LabDemo({ description }: { description: string }) {
                 <LineSchematic state={sim.factory} selectedId={selectedId} />
               </div>
             )}
-            {/* The AI ask bar sits over the bottom of the picture on desktop. */}
-            <div
-              ref={setDeskSlot}
-              className="pointer-events-none absolute inset-3 z-20 hidden lg:block"
-            />
           </div>
+          {/* Desktop: the AI ask bar and its answer sit right under the picture. */}
+          <div ref={setDeskSlot} className="mt-3 hidden lg:block" />
           <figcaption className="mt-3 text-small text-muted">
             <span className="sr-only">{description} </span>
             <span className="block pointer-coarse:hidden">
@@ -199,7 +196,6 @@ export function LabDemo({ description }: { description: string }) {
             <Assistant
               state={sim.factory}
               slot={wide ? deskSlot : phoneSlot}
-              overlay={wide}
               onApply={act}
             />
           )}
