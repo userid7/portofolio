@@ -12,7 +12,7 @@ export const lab: {
   diagramDescription: string;
 } = {
   title: "A small factory you can break",
-  note: "Everything here is simulated in your browser. No real machines, and nothing is sent anywhere.",
+  note: "The line is simulated in your browser with no real machines. Only questions you send in Ask the line leave the page.",
   /** Three steps for a first-time visitor, shown above the demo. */
   steps: [
     ["Pick a machine.", "Click it in the picture or in the list."],
