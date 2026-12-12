@@ -12,6 +12,7 @@ import {
   type WorkerGoal,
 } from "../../../lib/lab/crew";
 import { stationX } from "./layout";
+import { applyPoseBlend, createPoseBlend } from "./workerBlend";
 import {
   WALKWAY_Z,
   WORKER_SCALE,
@@ -59,6 +60,7 @@ const initAnim = () => ({
   lastRep: -1,
   wasRep: false,
   cheer: 0,
+  blend: createPoseBlend(faceCam(0)),
 });
 type Anim = ReturnType<typeof initAnim>;
 
@@ -237,7 +239,7 @@ function stepWorker(
   a.z = max(a.z, minSafeZ(a.x));
   rig.root.position.x = a.x;
   rig.root.position.z = a.z;
-  rig.root.rotation.y = a.facing;
+  applyPoseBlend(rig, a.blend, a.facing, dt, paused);
   rig.shadow.position.set(a.x, 0.004, a.z);
 }
 
