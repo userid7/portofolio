@@ -87,6 +87,7 @@ export function LabDemo({ description }: { description: string }) {
   const [onScreen, setOnScreen] = useState(false);
   const [near, setNear] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const figureRef = useRef<HTMLElement>(null);
 
   const reduced = useSyncExternalStore(
     subscribeReduced,
@@ -145,19 +146,40 @@ export function LabDemo({ description }: { description: string }) {
     }
   }
 
+  /** On phones the opened row would sit under the sticky picture, so bring it just below it. */
+  function selectFromScene(id: StationId) {
+    setSelectedId(id);
+    if (window.matchMedia("(min-width: 1024px)").matches) return;
+    requestAnimationFrame(() => {
+      const row = document.getElementById("lab-controls")?.parentElement;
+      const fig = figureRef.current;
+      if (!row || !fig) return;
+      const gap =
+        row.getBoundingClientRect().top - fig.getBoundingClientRect().bottom;
+      if (gap < 0 || gap > window.innerHeight / 3)
+        window.scrollBy({
+          top: gap - 8,
+          behavior: reduced ? "auto" : "smooth",
+        });
+    });
+  }
+
   const caption = lineCaption(sim.factory);
 
   return (
     <div ref={rootRef} className="grid gap-6 lg:grid-cols-12">
       {/* Sticky on phones too, so the visitor sees what their button did. */}
-      <figure className="sticky top-16 z-10 -mx-1 bg-band px-1 pt-2 pb-3 lg:top-24 lg:col-span-7 lg:self-start lg:pt-0">
+      <figure
+        ref={figureRef}
+        className="sticky top-16 z-10 -mx-1 bg-band px-1 pt-2 pb-3 lg:top-24 lg:col-span-7 lg:self-start lg:pt-0"
+      >
         <p className="mb-3 flex min-h-12 items-start gap-2 text-lead lg:min-h-0">
           <span className="flex h-[1lh] items-center">
             <StatusMark status={caption.status} />
           </span>
           {caption.text}
         </p>
-        <div className="relative aspect-[16/10] overflow-hidden rounded-2xl border border-rule bg-bg">
+        <div className="relative aspect-[2/1] overflow-hidden sm:aspect-[16/10] rounded-2xl border border-rule bg-bg">
           {!near ? (
             <Loading />
           ) : webgl ? (
@@ -167,7 +189,7 @@ export function LabDemo({ description }: { description: string }) {
               reduced={reduced}
               selectedId={selectedId}
               theme={theme}
-              onSelect={setSelectedId}
+              onSelect={selectFromScene}
               onBreak={(id, kind) => {
                 setSelectedId(id);
                 setFault(kind);
@@ -191,7 +213,12 @@ export function LabDemo({ description }: { description: string }) {
             <span>Rejected {sim.factory.rejected}</span>
             <span>{sim.factory.packedLastMinute} a minute</span>
           </span>
-          <span className="mt-1 block">{lab.canvasHint}</span>
+          <span className="mt-1 block pointer-coarse:hidden">
+            {lab.canvasHint}
+          </span>
+          <span className="mt-1 hidden pointer-coarse:block">
+            {lab.canvasHintTouch}
+          </span>
         </figcaption>
       </figure>
       <div className="lg:col-span-5">

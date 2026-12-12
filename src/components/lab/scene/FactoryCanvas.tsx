@@ -2,7 +2,14 @@
 
 import { OrbitControls, OrthographicCamera } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import * as THREE from "three";
 import {
   getStationById,
@@ -14,6 +21,7 @@ import { Bottles } from "./Bottles";
 import { HoverCard, clampOverlay, type HoverTarget } from "./HoverCard";
 import { StationMenu } from "./StationMenu";
 import { Stations } from "./Stations";
+import { LIGHT_MOUNT } from "./stationSpecs";
 import { Worker } from "./Worker";
 import { computeOrthoZoom, stationX } from "./layout";
 
@@ -33,12 +41,26 @@ const TARGET: [number, number, number] = [0.35, 0.9, 0];
 const CAM_POS: [number, number, number] = [7.624, 15.007, 18.003];
 const FLOOR_COLOR = { light: "#f4f4f2", dark: "#181818" } as const;
 const CARD_OFFSET = 12;
+const COARSE = "(pointer: coarse)";
+
+function subscribeCoarse(cb: () => void) {
+  const mq = window.matchMedia(COARSE);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+}
 
 function SceneRig({ theme }: { theme: "light" | "dark" }) {
   const size = useThree((s) => s.size);
   const invalidate = useThree((s) => s.invalidate);
   const get = useThree((s) => s.get);
   const zoom = computeOrthoZoom(size.width, size.height);
+  // Touch screens get no orbit: a swipe over the picture must scroll the page.
+  const coarse = useSyncExternalStore(
+    subscribeCoarse,
+    () => window.matchMedia(COARSE).matches,
+    () => false,
+  );
+  const camRef = useRef<THREE.OrthographicCamera>(null);
   const floorGeo = useMemo(() => new THREE.PlaneGeometry(60, 60), []);
   const floorMat = useMemo(
     () => new THREE.MeshBasicMaterial({ color: FLOOR_COLOR[theme] }),
@@ -55,34 +77,40 @@ function SceneRig({ theme }: { theme: "light" | "dark" }) {
       events.connected instanceof HTMLElement
         ? events.connected
         : gl.domElement;
-    // Allow vertical touch scrolling over the canvas while drag orbits horizontally.
-    el.style.touchAction = "pan-y";
+    el.style.touchAction = coarse ? "pan-y" : "none";
+    if (coarse) {
+      camRef.current?.lookAt(...TARGET);
+      invalidate();
+    }
     return () => {
       el.style.touchAction = "auto";
     };
-  }, [get]);
+  }, [get, coarse, invalidate]);
 
   return (
     <>
       <OrthographicCamera
+        ref={camRef}
         makeDefault
         position={CAM_POS}
         near={0.1}
         far={100}
         zoom={zoom}
       />
-      <OrbitControls
-        makeDefault
-        target={TARGET}
-        enableZoom={false}
-        enablePan={false}
-        enableDamping
-        dampingFactor={0.08}
-        minAzimuthAngle={-25 * DEG}
-        maxAzimuthAngle={25 * DEG}
-        minPolarAngle={35 * DEG}
-        maxPolarAngle={65 * DEG}
-      />
+      {!coarse && (
+        <OrbitControls
+          makeDefault
+          target={TARGET}
+          enableZoom={false}
+          enablePan={false}
+          enableDamping
+          dampingFactor={0.08}
+          minAzimuthAngle={-25 * DEG}
+          maxAzimuthAngle={25 * DEG}
+          minPolarAngle={35 * DEG}
+          maxPolarAngle={65 * DEG}
+        />
+      )}
       <mesh
         geometry={floorGeo}
         material={floorMat}
@@ -93,20 +121,26 @@ function SceneRig({ theme }: { theme: "light" | "dark" }) {
   );
 }
 
-const LABEL_Y = 2.35;
+/** Gap between the stack light's top lamp and the name pill, in scene units. */
+const LABEL_GAP = 0.32;
 
-/** Keeps the HTML name pill above the selected machine. (drei's Html stayed empty under React 19.3.) */
+/** Keeps the HTML name pill above the selected machine's stack light, so the lamp stays visible. (drei's Html stayed empty under React 19.3.) */
 function LabelTracker({
   index,
+  id,
   place,
 }: {
   index: number;
+  id: StationId | undefined;
   place: (x: number, y: number) => void;
 }) {
   const v = useMemo(() => new THREE.Vector3(), []);
   useFrame(({ camera, size }) => {
-    if (index < 0) return;
-    v.set(stationX(index), LABEL_Y, 0).project(camera);
+    if (index < 0 || !id) return;
+    const { pos, h } = LIGHT_MOUNT[id];
+    v.set(stationX(index) + pos[0], pos[1] + h + LABEL_GAP, pos[2]).project(
+      camera,
+    );
     place(((v.x + 1) / 2) * size.width, ((1 - v.y) / 2) * size.height);
   });
   return null;
@@ -132,7 +166,7 @@ export default function FactoryCanvas(props: FactoryCanvasProps) {
 
   const placeLabel = useCallback((x: number, y: number) => {
     if (labelRef.current)
-      labelRef.current.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+      labelRef.current.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
   }, []);
 
   const syncCardPosition = useCallback(() => {
@@ -263,7 +297,11 @@ export default function FactoryCanvas(props: FactoryCanvasProps) {
             theme={props.theme}
             onHover={handleWorkerHover}
           />
-          <LabelTracker index={index} place={placeLabel} />
+          <LabelTracker
+            index={index}
+            id={props.state.stations[index]?.spec.id}
+            place={placeLabel}
+          />
         </Canvas>
         {index >= 0 && (
           <span
