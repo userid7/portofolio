@@ -22,6 +22,7 @@ import { Forklift } from "./Forklift";
 import { HoverCard, clampOverlay, type HoverTarget } from "./HoverCard";
 import { StationMenu } from "./StationMenu";
 import { Stations } from "./Stations";
+import { ROBOT_L1, ROBOT_SH_Y } from "./RobotPalletizer";
 import { LIGHT_MOUNT } from "./stationSpecs";
 import { Worker } from "./Worker";
 import { computeOrthoZoom, stationX } from "./layout";
@@ -124,6 +125,8 @@ function SceneRig({ theme }: { theme: "light" | "dark" }) {
 
 /** Gap between the stack light's top lamp and the name pill, in scene units. */
 const LABEL_GAP = 0.32;
+/** The robot arm at rest stands above its short stack light, so the pill never sits lower than this. */
+const LABEL_MIN_Y = ROBOT_SH_Y + ROBOT_L1 + 0.1;
 
 /** Keeps the HTML name pill above the selected machine's stack light, so the lamp stays visible. (drei's Html stayed empty under React 19.3.) */
 function LabelTracker({
@@ -139,9 +142,8 @@ function LabelTracker({
   useFrame(({ camera, size }) => {
     if (index < 0 || !id) return;
     const { pos, h } = LIGHT_MOUNT[id];
-    v.set(stationX(index) + pos[0], pos[1] + h + LABEL_GAP, pos[2]).project(
-      camera,
-    );
+    const y = Math.max(pos[1] + h, LABEL_MIN_Y) + LABEL_GAP;
+    v.set(stationX(index) + pos[0], y, pos[2]).project(camera);
     place(((v.x + 1) / 2) * size.width, ((1 - v.y) / 2) * size.height);
   });
   return null;
