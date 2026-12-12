@@ -78,17 +78,17 @@ describe("bottleTargets", () => {
 
     const targets = bottleTargets(state);
     expect(targets).toHaveLength(3);
-    expect(targets[0]?.key).toBe("station-infeed");
+    expect(targets[0]?.key).toBe("station-filler");
     expect(targets[0]?.x).toBeCloseTo(stationX(0) - STATION_HALF_SPAN, 10);
     expect(targets[0]?.y).toBe(BOTTLE_Y);
     expect(targets[0]?.z).toBe(0);
 
-    expect(targets[1]?.key).toBe("station-capper");
+    expect(targets[1]?.key).toBe("station-inspection");
     expect(targets[1]?.x).toBeCloseTo(stationX(2), 10);
     expect(targets[1]?.y).toBe(BOTTLE_Y);
     expect(targets[1]?.z).toBe(0);
 
-    expect(targets[2]?.key).toBe("station-packer");
+    expect(targets[2]?.key).toBe("station-palletizer");
     expect(targets[2]?.x).toBeCloseTo(stationX(4) + STATION_HALF_SPAN, 10);
     expect(targets[2]?.y).toBe(BOTTLE_Y);
     expect(targets[2]?.z).toBe(0);

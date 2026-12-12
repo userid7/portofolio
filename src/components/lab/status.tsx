@@ -20,8 +20,16 @@ export function flowText(st: StationState): string {
     if (st.stopReason === "tripped") return "Stopped itself for safety";
     return "Stopped by a jam";
   }
-  if (st.flow === "starved") return "Waiting for bottles";
-  if (st.flow === "blocked") return "Blocked by the next station";
+  if (st.flow === "starved") {
+    return st.spec.id === "palletizer"
+      ? "Waiting for boxes"
+      : "Waiting for bottles";
+  }
+  if (st.flow === "blocked") {
+    return st.spec.id === "palletizer"
+      ? "Waiting for an empty pallet"
+      : "Blocked by the next station";
+  }
   return "Running";
 }
 

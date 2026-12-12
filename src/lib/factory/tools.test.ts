@@ -80,12 +80,16 @@ describe("read-only tools", () => {
     expect(res.result.data.packed).toBe(state.packed);
     expect(res.result.data.rejected).toBe(state.rejected);
     expect(res.result.data.packedLastMinute).toBe(state.packedLastMinute);
+    expect(res.result.data.palletBoxes).toBe(state.palletBoxes);
+    expect(res.result.data.palletsShipped).toBe(state.palletsShipped);
+    expect(res.result.data.palletSwapRunning).toBe(false);
     expect(res.result.data.speedPercent).toBe(100);
   });
 
-  it("getLineStatus returns stopReason, faultKind, cloned buffers, and the last 5 events", () => {
+  it("getLineStatus reports active pallet swap, stopReason, faultKind, cloned buffers, and the last 5 events", () => {
     const rng = createRng(42);
     let state = makeWarmedFactory(42, 20);
+    while (state.palletSwapTicksLeft === 0) state = stepFactory(state, rng);
     for (const percent of [90, 95, 100, 105]) {
       const sped = runTool(state, "setLineSpeed", { percent });
       expect(sped.result.ok).toBe(true);
@@ -104,19 +108,25 @@ describe("read-only tools", () => {
     expect(res.result.ok).toBe(true);
     if (!res.result.ok) return;
 
+    expect(res.result.data.palletBoxes).toBe(state.palletBoxes);
+    expect(res.result.data.palletsShipped).toBe(state.palletsShipped);
+    expect(res.result.data.palletSwapRunning).toBe(
+      state.palletSwapTicksLeft > 0,
+    );
+
     const stations = res.result.data.stations as Array<Record<string, unknown>>;
     const byId = Object.fromEntries(stations.map((st) => [st.id, st]));
     expect(byId.capper?.stopReason).toBe("jam");
     expect(byId.capper?.faultKind).toBe("jam");
     expect(byId.filler?.faultKind).toBe("bearing");
-    expect(byId.infeed?.stopReason).toBeNull();
-    expect(byId.infeed?.faultKind).toBeNull();
+    expect(byId.palletizer?.stopReason).toBeNull();
+    expect(byId.palletizer?.faultKind).toBeNull();
 
     const buffers = res.result.data.buffers as number[];
     expect(buffers).toHaveLength(4);
     expect(buffers).toEqual(state.buffers);
     expect(buffers).not.toBe(state.buffers);
-    expect(buffers[1]).toBeGreaterThan(0);
+    expect(buffers[0]).toBeGreaterThan(0);
 
     const events = res.result.data.events as Array<Record<string, unknown>>;
     expect(events).toHaveLength(5);
@@ -133,7 +143,7 @@ describe("read-only tools", () => {
   });
 
   it("getStation returns same state reference and cloned station telemetry", () => {
-    const state = makeWarmedFactory();
+    const state = makeWarmedFactory(42, WARMUP_TICKS + 1);
     const res = runTool(state, "getStation", { id: "capper" });
     expect(res.state).toBe(state);
     expect(res.result.ok).toBe(true);
@@ -328,8 +338,8 @@ describe("tool validation and immutability", () => {
     let state = deepFreeze(makeWarmedFactory());
     for (const [name, args] of [
       ["getLineStatus", {}],
-      ["getStation", { id: "infeed" }],
-      ["explainAlarm", { id: "infeed" }],
+      ["getStation", { id: "palletizer" }],
+      ["explainAlarm", { id: "palletizer" }],
       ["setLineSpeed", { percent: 90 }],
       ["injectFault", { id: "filler", kind: "bearing" }],
       ["repairStation", { id: "filler" }],

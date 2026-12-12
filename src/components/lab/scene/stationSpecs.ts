@@ -31,18 +31,6 @@ export const CONVEYOR_PARTS: readonly PartSpec[] = [
 ];
 
 export const STATION_PARTS: Record<StationId, readonly PartSpec[]> = {
-  infeed: [
-    ["b", 1, [1.7, 0.12, 0.74], [0, 0.42, 0]],
-    ["b", 0, [0.12, 0.36, 0.64], [-0.65, 0.18, 0]],
-    ["b", 0, [0.12, 0.36, 0.64], [0.65, 0.18, 0]],
-    ["b", 0, [1.66, 0.08, 0.05], [0, 0.56, 0.36]],
-    ["b", 0, [1.66, 0.08, 0.05], [0, 0.56, -0.36]],
-    ["c", 0, [0.055, 0.66, 10], [-0.6, 0.47, 0], ROT_X_90, 40],
-    ["c", 0, [0.055, 0.66, 10], [-0.3, 0.47, 0], ROT_X_90, 40],
-    ["c", 0, [0.055, 0.66, 10], [0, 0.47, 0], ROT_X_90, 40],
-    ["c", 0, [0.055, 0.66, 10], [0.3, 0.47, 0], ROT_X_90, 40],
-    ["c", 0, [0.055, 0.66, 10], [0.6, 0.47, 0], ROT_X_90, 40],
-  ],
   filler: [
     PASS_BED,
     PEDESTAL,
@@ -81,6 +69,7 @@ export const STATION_PARTS: Record<StationId, readonly PartSpec[]> = {
     ["b", 1, [0.9, 0.2, 0.8], [0.12, 1.66, -0.04]],
     ["b", 1, [0.72, 0.06, 0.68], [1.18, 0.03, 0]],
   ],
+  palletizer: [["b", 1, [0.8, 0.16, 0.8], [0, 0.08, 0]]],
 };
 
 export const CAPPER_HEAD: readonly PartSpec[] = [
@@ -90,11 +79,11 @@ export const CAPPER_HEAD: readonly PartSpec[] = [
 ];
 
 export const LIGHT_MOUNT: Record<StationId, { pos: Vec3; h: number }> = {
-  infeed: { pos: [-0.68, 0.48, -0.36], h: 0.95 },
   filler: { pos: [-0.5, 1.45, -0.48], h: 0.5 },
   capper: { pos: [-0.44, 1.5, -0.48], h: 0.5 },
   inspection: { pos: [-0.44, 1.31, -0.26], h: 0.5 },
   packer: { pos: [-0.36, 1.56, -0.42], h: 0.5 },
+  palletizer: { pos: [0.33, 0.16, -0.33], h: 0.5 },
 };
 
 /** Create shared geometries, stack light materials, and selection ring material. */

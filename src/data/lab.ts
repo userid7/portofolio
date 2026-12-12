@@ -21,11 +21,11 @@ export const lab: {
   ],
   /** One line per machine, in plain words. */
   stationRoles: {
-    infeed: "Brings empty bottles",
-    filler: "Fills them",
+    filler: "Fills empty bottles",
     capper: "Puts the caps on",
     inspection: "Rejects bad ones",
     packer: "Boxes them",
+    palletizer: "Stacks the boxes on a pallet",
   },
   /** What each fault does, shown with the fault buttons. */
   faultHints: {
@@ -39,5 +39,5 @@ export const lab: {
   canvasHintTouch: "Tap a machine to pick it, press and hold for actions.",
   /** Text alternative for the 3D view and the 2D fallback drawing. */
   diagramDescription:
-    "A drawing of a bottling line: infeed conveyor, filler, capper, vision inspection with a reject bin, and case packer, with bottles moving between them and a status light on each station. A small worker walks the line, reacts to alarms and carries out repairs.",
+    "A drawing of a bottling line: a plain entry belt, filler, capper, vision inspection with a reject bin, case packer, and a robot palletizer beside a pallet and forklift lane. Bottles move through the first four stations, boxes ride the outfeed belt to the robot, and a forklift swaps full pallets for empty ones while a worker walks the line, reacts to alarms and carries out repairs.",
 };

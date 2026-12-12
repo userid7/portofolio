@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createFactory,
+  getStationById,
   injectFault,
   repairStation,
   stepFactory,
@@ -72,7 +73,11 @@ describe("offlineAnswer", () => {
       "bearing",
     );
     // Step until the warning shows, so the test does not depend on the fault rate.
-    for (let t = 0; t < 400 && warning.stations[1]?.status === "healthy"; t++)
+    for (
+      let t = 0;
+      t < 400 && getStationById(warning, "filler")?.status === "healthy";
+      t++
+    )
       warning = stepFactory(warning, rng);
     const warnAnswer = offlineAnswer("Why did the line stop?", warning);
     expect(warnAnswer).toContain("running");
@@ -92,13 +97,18 @@ describe("offlineAnswer", () => {
     const tripRng = createRng(42);
     for (
       let t = 0;
-      t < 400 && tripped.stations[4]?.stopReason !== "tripped";
+      t < 400 && getStationById(tripped, "packer")?.stopReason !== "tripped";
       t++
     )
       tripped = stepFactory(tripped, tripRng);
     const tripAnswer = offlineAnswer("Why did the line stop?", tripped);
     expect(tripAnswer).toContain("Case packer");
     expect(tripAnswer).toContain("stopped itself for safety");
+
+    const palletizerJam = injectFault(healthy, "palletizer", "jam");
+    const palAnswer = offlineAnswer("Why did the line stop?", palletizerJam);
+    expect(palAnswer).toContain("Robot palletizer");
+    expect(palAnswer).toContain("jam");
   });
 
   it("returns null for free text and non-exact matches", () => {

@@ -45,7 +45,7 @@ const def = <const N extends string>(
 export const TOOLS = [
   def(
     "getLineStatus",
-    "Get line counters, speed, station states with stop reasons and fault kinds, buffers, and the last 5 events.",
+    "Get line counters, pallet status, speed, station states with stop reasons and fault kinds, buffers, and the last 5 events.",
     {},
   ),
   def("getStation", "Get readings, z-scores, and fault state.", { id: P.id }),
@@ -111,12 +111,23 @@ export function runTool(s: S, name: string, args: unknown): R {
           kind,
           message,
         }));
-      const { packed, rejected, packedLastMinute, speedPercent } = s;
+      const {
+        packed,
+        rejected,
+        packedLastMinute,
+        speedPercent,
+        palletBoxes,
+        palletsShipped,
+        palletSwapTicksLeft,
+      } = s;
       const d = {
         stations,
         packed,
         rejected,
         packedLastMinute,
+        palletBoxes,
+        palletsShipped,
+        palletSwapRunning: palletSwapTicksLeft > 0,
         speedPercent,
         buffers,
         events,

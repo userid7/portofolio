@@ -7,9 +7,24 @@ const FLOWS = ["running", "starved", "blocked", "stopped"] as const;
 const STOPS = ["jam", "tripped", "repair"] as const;
 const STATUSES = ["healthy", "drifting", "faulty"] as const;
 const EV1 = ["fault_injected", "status_changed", "tripped"] as const;
-const EV2 = ["repair_started", "repaired", "speed_changed"] as const;
+const EV2 = [
+  "repair_started",
+  "repaired",
+  "speed_changed",
+  "pallet_shipped",
+] as const;
 const EV_KINDS: readonly f.EventKind[] = [...EV1, ...EV2];
-const TOP_KEYS = ["tick", "speed", "counters", "buffers", "stations", "events"];
+const TOP_KEYS = [
+  "tick",
+  "speed",
+  "counters",
+  "palletBoxes",
+  "palletsShipped",
+  "palletSwapTicksLeft",
+  "buffers",
+  "stations",
+  "events",
+];
 const CNT_KEYS = ["packed", "rejected", "packedLastMinute"];
 const SK = "id flow stopReason repairTicksLeft fault status score z reading";
 const IDLE = { hasBottle: false, progress: 0, faultyTicks: 0 };
@@ -24,6 +39,9 @@ export interface Snapshot {
   readonly tick: number;
   readonly speed: number;
   readonly counters: Cnt;
+  readonly palletBoxes: number;
+  readonly palletsShipped: number;
+  readonly palletSwapTicksLeft: number;
   readonly buffers: readonly number[];
   readonly stations: readonly StationSnapshot[];
   readonly events: readonly f.FactoryEvent[];
@@ -116,6 +134,9 @@ export function toSnapshot(s: f.FactoryState): Snapshot {
     tick: s.tick,
     speed: s.speedPercent,
     counters: { packed, rejected, packedLastMinute },
+    palletBoxes: s.palletBoxes,
+    palletsShipped: s.palletsShipped,
+    palletSwapTicksLeft: s.palletSwapTicksLeft,
     buffers: [...s.buffers],
     stations: s.stations.map((st) => ({
       id: st.spec.id,
@@ -153,7 +174,17 @@ export function parseSnapshot(json: unknown): ParseSnapshotResult {
         tick: int(o.tick, 0, MAX_N, "tick"),
         speed: int(o.speed, 50, 120, "speed"),
         counters,
-        buffers: Array.from(bufs, (b) => int(b, 0, f.BUFFER_CAPACITY, "buf")),
+        palletBoxes: int(o.palletBoxes, 0, f.PALLET_CAPACITY, "palletBoxes"),
+        palletsShipped: int(o.palletsShipped, 0, MAX_N, "palletsShipped"),
+        palletSwapTicksLeft: int(
+          o.palletSwapTicksLeft,
+          0,
+          f.PALLET_SWAP_TICKS,
+          "palletSwapTicksLeft",
+        ),
+        buffers: Array.from(bufs, (b, i) =>
+          int(b, 0, f.bufferCapacity(i), "buf"),
+        ),
         stations: Array.from(sts, (st, i) => parseStation(st, i)),
         events: Array.from(evs, (ev, i) => parseEvent(ev, i)),
       },
@@ -189,6 +220,9 @@ export function fromSnapshot(s: Snapshot): f.FactoryState {
     buffers: [...s.buffers],
     packed: s.counters.packed,
     rejected: s.counters.rejected,
+    palletBoxes: s.palletBoxes,
+    palletsShipped: s.palletsShipped,
+    palletSwapTicksLeft: s.palletSwapTicksLeft,
     packedLastMinute: s.counters.packedLastMinute,
     packedTicks: [],
     events: s.events.map((e) => ({ ...e })),

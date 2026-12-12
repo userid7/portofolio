@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  BOX_BUFFER_CAPACITY,
   BUFFER_CAPACITY,
+  PALLET_CAPACITY,
+  PALLET_SWAP_TICKS,
   STATION_IDS,
   createFactory,
   injectFault,
@@ -35,11 +38,11 @@ function makeScriptedLine(): FactoryState {
 function makeBusyLine(): FactoryState {
   const rng = createRng(7);
   let state = createFactory(rng);
-  state = injectFault(state, "infeed", "bearing");
   state = injectFault(state, "filler", "overheating");
   state = injectFault(state, "capper", "jam");
   state = injectFault(state, "inspection", "bearing");
   state = injectFault(state, "packer", "overheating");
+  state = injectFault(state, "palletizer", "bearing");
   for (let t = 0; t < 200; t++) state = stepFactory(state, rng);
   return state;
 }
@@ -61,6 +64,9 @@ describe("snapshot round trip", () => {
       "buffers",
       "counters",
       "events",
+      "palletBoxes",
+      "palletSwapTicksLeft",
+      "palletsShipped",
       "speed",
       "stations",
       "tick",
@@ -101,6 +107,27 @@ describe("snapshot round trip", () => {
         expect(rebuiltAlarm.data.explanation).not.toContain("1 readings");
       }
     }
+  });
+
+  it("preserves pallet status and pallet_shipped events across round trip under 4096 bytes", () => {
+    const rng = createRng(42);
+    let state = createFactory(rng);
+    for (let t = 0; t < 600 && state.palletsShipped === 0; t++) {
+      state = stepFactory(state, rng);
+    }
+    expect(state.palletsShipped).toBe(1);
+    while (state.palletSwapTicksLeft === 0) state = stepFactory(state, rng);
+
+    const json = JSON.stringify(toSnapshot(state));
+    expect(Buffer.byteLength(json, "utf8")).toBeLessThan(4096);
+    const parsed = parseSnapshot(JSON.parse(json));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const rebuilt = fromSnapshot(parsed.snapshot);
+    expect(runTool(rebuilt, "getLineStatus", {}).result).toEqual(
+      runTool(state, "getLineStatus", {}).result,
+    );
   });
 
   it("keeps JSON.stringify(toSnapshot(state)) under 4096 bytes for a busy line", () => {
@@ -169,7 +196,7 @@ describe("parseSnapshot validation", () => {
       [
         "reading over 10x nominal",
         withStationPatch(0, {
-          reading: { temperature: 361, vibration: 0.8, current: 4.5 },
+          reading: { temperature: 441, vibration: 1.6, current: 11.5 },
         }),
       ],
       [
@@ -221,7 +248,7 @@ describe("parseSnapshot validation", () => {
         "__proto__ top-level key",
         JSON.parse(JSON.stringify(base).replace("{", '{"__proto__":1,')),
       ],
-      ["unknown station key", withStationPatch(0, { name: "Infeed conveyor" })],
+      ["unknown station key", withStationPatch(0, { name: "Filler" })],
       [
         "unknown event key",
         {
@@ -248,6 +275,18 @@ describe("parseSnapshot validation", () => {
       [
         "buffer over capacity",
         { ...base, buffers: [BUFFER_CAPACITY + 1, 0, 0, 0] },
+      ],
+      [
+        "box buffer over capacity",
+        { ...base, buffers: [0, 0, 0, BOX_BUFFER_CAPACITY + 1] },
+      ],
+      ["palletBoxes 6", { ...base, palletBoxes: PALLET_CAPACITY + 1 }],
+      ["negative palletBoxes", { ...base, palletBoxes: -1 }],
+      ["negative palletsShipped", { ...base, palletsShipped: -1 }],
+      ["negative palletSwapTicksLeft", { ...base, palletSwapTicksLeft: -1 }],
+      [
+        "palletSwapTicksLeft over max",
+        { ...base, palletSwapTicksLeft: PALLET_SWAP_TICKS + 1 },
       ],
     ];
 

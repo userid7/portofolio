@@ -3,6 +3,7 @@ import { createRng } from "../../lib/lab/rng";
 import {
   REPAIR_TICKS,
   createFactory,
+  getStationById,
   injectFault,
   repairStation,
   stepFactory,
@@ -29,7 +30,7 @@ describe("lineCaption", () => {
       text: "Capper is jammed. Bottles are piling up behind it.",
       status: "faulty",
     });
-    const first = injectFault(createFactory(createRng(1)), "infeed", "jam");
+    const first = injectFault(createFactory(createRng(1)), "filler", "jam");
     expect(lineCaption(first).text).toMatch(/No new bottles/);
   });
 
@@ -47,7 +48,8 @@ describe("lineCaption", () => {
   it("names the symptom of a drifting machine", () => {
     let s = injectFault(createFactory(createRng(1)), "filler", "bearing");
     const rng = createRng(5);
-    while (s.stations[1]?.status === "healthy") s = stepFactory(s, rng);
+    while (getStationById(s, "filler")?.status === "healthy")
+      s = stepFactory(s, rng);
     const c = lineCaption(s);
     expect(c.text).toMatch(/^Filler is shaking more than usual\./);
     expect(c.text).not.toMatch(/unusual scale/);

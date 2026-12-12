@@ -146,11 +146,11 @@ export function Stations({
   const fxRef = useRef<
     Record<StationId, { prevStop: StopReason | null; joltAge: number }>
   >({
-    infeed: { prevStop: null, joltAge: JOLT_DURATION },
     filler: { prevStop: null, joltAge: JOLT_DURATION },
     capper: { prevStop: null, joltAge: JOLT_DURATION },
     inspection: { prevStop: null, joltAge: JOLT_DURATION },
     packer: { prevStop: null, joltAge: JOLT_DURATION },
+    palletizer: { prevStop: null, joltAge: JOLT_DURATION },
   });
   const simRef = useRef({ state, paused, reduced });
 

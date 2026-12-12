@@ -45,21 +45,25 @@ describe("workerGoal", () => {
     let state = injectFault(createFactory(rng), "filler", "bearing");
     for (let t = 0; t < 30; t++) {
       state = stepFactory(state, rng);
-      if (state.stations[1]?.status === "drifting") break;
+      if (state.stations[0]?.status === "drifting") break;
     }
-    expect(state.stations[1]?.status).toBe("drifting");
-    expect(workerGoal(state)).toEqual({ kind: "warning", index: 1 });
+    expect(state.stations[0]?.status).toBe("drifting");
+    expect(workerGoal(state)).toEqual({ kind: "warning", index: 0 });
   });
 
   it("returns fault for a jammed or faulty station and prefers fault over warning", () => {
     let state = createFactory(createRng(42));
-    state = patchStation(state, "infeed", { status: "drifting" });
+    state = patchStation(state, "filler", { status: "drifting" });
     state = injectFault(state, "capper", "jam");
-    expect(workerGoal(state)).toEqual({ kind: "fault", index: 2 });
+    expect(workerGoal(state)).toEqual({ kind: "fault", index: 1 });
 
-    const faultyOnly = patchStation(createFactory(createRng(42)), "packer", {
-      status: "faulty",
-    });
+    const faultyOnly = patchStation(
+      createFactory(createRng(42)),
+      "palletizer",
+      {
+        status: "faulty",
+      },
+    );
     expect(workerGoal(faultyOnly)).toEqual({ kind: "fault", index: 4 });
   });
 
@@ -72,7 +76,7 @@ describe("workerGoal", () => {
 
     expect(workerGoal(state)).toEqual({
       kind: "repair",
-      index: 2,
+      index: 1,
       elapsed: 0,
     });
 
@@ -80,18 +84,18 @@ describe("workerGoal", () => {
       state = stepFactory(state, rng);
       expect(workerGoal(state)).toEqual({
         kind: "repair",
-        index: 2,
+        index: 1,
         elapsed: tick * TICK_SECONDS,
       });
     }
 
     state = stepFactory(state, rng);
-    expect(state.stations[2]?.stopReason).toBeNull();
+    expect(state.stations[1]?.stopReason).toBeNull();
     expect(workerGoal(state).kind).not.toBe("repair");
     for (let t = 0; t < 10; t++) state = stepFactory(state, rng);
     expect(workerGoal(state)).toEqual({ kind: "patrol" });
 
-    const clampedLow = patchStation(state, "infeed", {
+    const clampedLow = patchStation(state, "filler", {
       stopReason: "repair",
       flow: "stopped",
       repairTicksLeft: REPAIR_TICKS + 10,
@@ -102,7 +106,7 @@ describe("workerGoal", () => {
       elapsed: 0,
     });
 
-    const clampedHigh = patchStation(state, "infeed", {
+    const clampedHigh = patchStation(state, "filler", {
       stopReason: "repair",
       flow: "stopped",
       repairTicksLeft: -5,
@@ -116,14 +120,14 @@ describe("workerGoal", () => {
 
   it("returns panic when three or more stations are down unless one is under repair", () => {
     let state = createFactory(createRng(42));
-    state = injectFault(state, "infeed", "jam");
     state = injectFault(state, "filler", "jam");
+    state = injectFault(state, "capper", "jam");
     expect(workerGoal(state)).toEqual({ kind: "fault", index: 0 });
 
-    state = injectFault(state, "capper", "jam");
+    state = injectFault(state, "packer", "jam");
     expect(workerGoal(state)).toEqual({ kind: "panic" });
 
-    const repaired = repairStation(state, "filler").state;
+    const repaired = repairStation(state, "capper").state;
     expect(workerGoal(repaired)).toEqual({
       kind: "repair",
       index: 1,
@@ -144,8 +148,8 @@ describe("workerHoverText", () => {
     expect(workerHoverText(faultState)).toBe("Hurrying to the Capper");
 
     const panicThree = injectFault(
-      injectFault(injectFault(base, "infeed", "jam"), "filler", "jam"),
-      "capper",
+      injectFault(injectFault(base, "filler", "jam"), "capper", "jam"),
+      "palletizer",
       "jam",
     );
     expect(workerHoverText(panicThree)).toBe("Panicking: 3 machines are down");
@@ -163,6 +167,14 @@ describe("workerHoverText", () => {
     });
     expect(workerHoverText(repairMid)).toBe("Repairing the Capper, 3 s to go");
 
+    const repairPal = repairStation(
+      injectFault(base, "palletizer", "jam"),
+      "palletizer",
+    ).state;
+    expect(workerHoverText(repairPal)).toBe(
+      "Repairing the Robot palletizer, 8 s to go",
+    );
+
     for (const s of [
       base,
       warnState,
@@ -170,6 +182,7 @@ describe("workerHoverText", () => {
       panicThree,
       repairStart,
       repairMid,
+      repairPal,
     ]) {
       expect(workerHoverText(s)).not.toContain("\u2014");
     }

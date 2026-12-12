@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { THRESHOLDS, WINDOW } from "../lab/detector";
 import { createRng } from "../lab/rng";
 import {
+  BOX_BOTTLES,
+  BOX_BUFFER_CAPACITY,
+  BOX_BUFFER_INDEX,
   BUFFER_CAPACITY,
   createFactory,
   EVENT_CAP,
@@ -10,6 +13,8 @@ import {
   HISTORY,
   injectFault,
   MINUTE_TICKS,
+  PALLET_CAPACITY,
+  PALLET_SWAP_TICKS,
   REPAIR_TICKS,
   repairStation,
   setLineSpeed,
@@ -61,6 +66,7 @@ function measureFaultProgression(
 ): {
   firstNotHealthy: number;
   firstFaulty: number;
+  faultyRunStart: number;
   tripTick: number;
   finalState: FactoryState;
 } {
@@ -68,6 +74,7 @@ function measureFaultProgression(
   let state = injectFault(createFactory(rng), id, kind);
   let firstNotHealthy = Infinity;
   let firstFaulty = Infinity;
+  let faultyRunStart = Infinity;
   let tripTick = Infinity;
 
   for (let t = 1; t <= maxTicks; t++) {
@@ -79,12 +86,23 @@ function measureFaultProgression(
     if (st.status === "faulty" && firstFaulty === Infinity) {
       firstFaulty = t;
     }
+    if (st.faultyTicks === 1) {
+      faultyRunStart = t;
+    } else if (st.status !== "faulty") {
+      faultyRunStart = Infinity;
+    }
     if (st.stopReason === "tripped" && tripTick === Infinity) {
       tripTick = t;
       break;
     }
   }
-  return { firstNotHealthy, firstFaulty, tripTick, finalState: state };
+  return {
+    firstNotHealthy,
+    firstFaulty,
+    faultyRunStart,
+    tripTick,
+    finalState: state,
+  };
 }
 
 describe("factory normal running", () => {
@@ -109,10 +127,11 @@ describe("factory normal running", () => {
         expect(st.readings).toHaveLength(HISTORY);
         expect(st.scores).toHaveLength(HISTORY);
       }
+      const bottleStations = STATIONS.filter((s) => s.id !== "palletizer");
       const bottleneckTicks = Math.max(
-        ...STATIONS.map((s) => Math.ceil(s.cycleSeconds / TICK_SECONDS)),
+        ...bottleStations.map((s) => Math.ceil(s.cycleSeconds / TICK_SECONDS)),
       );
-      const pipelineTicks = STATIONS.reduce(
+      const pipelineTicks = bottleStations.reduce(
         (sum, s) => sum + Math.ceil(s.cycleSeconds / TICK_SECONDS),
         0,
       );
@@ -124,6 +143,7 @@ describe("factory normal running", () => {
       );
       expect(state.packedLastMinute).toBeGreaterThan(0);
       expect(state.packedLastMinute).toBeLessThanOrEqual(state.packed);
+      expect(state.palletsShipped).toBeGreaterThan(0);
     },
   );
 });
@@ -167,7 +187,7 @@ describe("factory jam and repair flow", () => {
 
     expect(fillerBlockedTick).toBeLessThanOrEqual(maxBlockTicks);
     expect(inspectionStarvedTick).toBeLessThanOrEqual(maxBlockTicks);
-    expect(state.buffers[1]).toBe(BUFFER_CAPACITY);
+    expect(state.buffers[0]).toBe(BUFFER_CAPACITY);
 
     const packedBeforeRepair = state.packed;
     const repair = repairStation(state, "capper");
@@ -237,9 +257,10 @@ describe("factory progressive faults and protective trips", () => {
       expect(res.firstNotHealthy).toBeLessThanOrEqual(maxWarn);
       expect(res.firstFaulty).toBeLessThanOrEqual(maxFault);
       expect(res.firstNotHealthy).toBeLessThan(res.firstFaulty);
-      const gap = res.tripTick - res.firstFaulty;
-      expect(gap).toBeGreaterThanOrEqual(TRIP_TICKS - 1);
-      expect(gap).toBeLessThanOrEqual(TRIP_TICKS);
+      expect(res.tripTick - res.faultyRunStart).toBe(TRIP_TICKS - 1);
+      expect(res.tripTick - res.firstFaulty).toBeLessThanOrEqual(
+        TRIP_TICKS + 4,
+      );
       const filler = requireStation(res.finalState, "filler");
       expect(filler.stopReason).toBe("tripped");
       expect(filler.flow).toBe("stopped");
@@ -260,9 +281,10 @@ describe("factory progressive faults and protective trips", () => {
       expect(res.firstNotHealthy).toBeLessThanOrEqual(maxWarn);
       expect(res.firstFaulty).toBeLessThanOrEqual(maxFault);
       expect(res.firstNotHealthy).toBeLessThan(res.firstFaulty);
-      const gap = res.tripTick - res.firstFaulty;
-      expect(gap).toBeGreaterThanOrEqual(TRIP_TICKS - 1);
-      expect(gap).toBeLessThanOrEqual(TRIP_TICKS);
+      expect(res.tripTick - res.faultyRunStart).toBe(TRIP_TICKS - 1);
+      expect(res.tripTick - res.firstFaulty).toBeLessThanOrEqual(
+        TRIP_TICKS + 4,
+      );
       const packer = requireStation(res.finalState, "packer");
       expect(packer.stopReason).toBe("tripped");
       expect(packer.flow).toBe("stopped");
@@ -392,5 +414,117 @@ describe("factory events, rolling window, and immutability", () => {
     deepFreeze(repaired.state);
     const next = stepFactory(repaired.state, rng);
     expect(next.tick).toBe(state.tick + 1);
+  });
+});
+
+describe("boxes, palletizer, and forklift swap", () => {
+  it("closes a box every 6 packed bottles and blocks packer when the box buffer holds 3", () => {
+    const rng = createRng(42);
+    let state = injectFault(createFactory(rng), "palletizer", "jam");
+    const boxBufferAtPacked = new Map<number, number>();
+
+    for (
+      let t = 0;
+      t < 400 && requireStation(state, "packer").flow !== "blocked";
+      t++
+    ) {
+      state = stepFactory(state, rng);
+      if (!boxBufferAtPacked.has(state.packed)) {
+        boxBufferAtPacked.set(
+          state.packed,
+          state.buffers[BOX_BUFFER_INDEX] ?? -1,
+        );
+      }
+    }
+
+    expect(BOX_BOTTLES).toBe(6);
+    expect(BOX_BUFFER_CAPACITY).toBe(3);
+    expect(boxBufferAtPacked.get(5)).toBe(0);
+    expect(boxBufferAtPacked.get(6)).toBe(1);
+    expect(boxBufferAtPacked.get(11)).toBe(1);
+    expect(boxBufferAtPacked.get(12)).toBe(2);
+    expect(boxBufferAtPacked.get(17)).toBe(2);
+    expect(boxBufferAtPacked.get(18)).toBe(3);
+
+    expect(requireStation(state, "packer").flow).toBe("blocked");
+    expect(state.buffers[BOX_BUFFER_INDEX]).toBe(BOX_BUFFER_CAPACITY);
+    const packedWhileBlocked = state.packed;
+
+    for (let t = 0; t < 40; t++) {
+      state = stepFactory(state, rng);
+      expect(state.buffers[BOX_BUFFER_INDEX]).toBe(BOX_BUFFER_CAPACITY);
+      expect(state.packed).toBe(packedWhileBlocked);
+    }
+
+    state = repairStation(state, "palletizer").state;
+    for (let t = 0; t < REPAIR_TICKS + 40; t++) state = stepFactory(state, rng);
+    expect(requireStation(state, "packer").flow).toBe("running");
+    expect(state.packed).toBeGreaterThan(packedWhileBlocked);
+  });
+
+  it("fills a pallet with 5 boxes, runs an 8 s swap, logs one event, and resets", () => {
+    const rng = createRng(42);
+    let state = createFactory(rng);
+
+    for (let t = 0; t < 600 && state.palletSwapTicksLeft === 0; t++) {
+      state = stepFactory(state, rng);
+    }
+
+    expect(PALLET_CAPACITY).toBe(5);
+    expect(PALLET_SWAP_TICKS).toBe(Math.round(8 / TICK_SECONDS));
+    expect(state.palletBoxes).toBe(PALLET_CAPACITY);
+    expect(state.palletSwapTicksLeft).toBe(PALLET_SWAP_TICKS);
+    expect(state.palletsShipped).toBe(0);
+    expect(requireStation(state, "palletizer").flow).toBe("blocked");
+
+    for (let t = 1; t < PALLET_SWAP_TICKS; t++) {
+      state = stepFactory(state, rng);
+      expect(state.palletSwapTicksLeft).toBe(PALLET_SWAP_TICKS - t);
+      expect(state.palletBoxes).toBe(PALLET_CAPACITY);
+      expect(state.palletsShipped).toBe(0);
+      expect(requireStation(state, "palletizer").flow).toBe("blocked");
+    }
+
+    state = stepFactory(state, rng);
+    expect(state.palletSwapTicksLeft).toBe(0);
+    expect(state.palletsShipped).toBe(1);
+    expect(state.palletBoxes).toBe(0);
+    expect(state.events.at(-1)).toEqual({
+      tick: state.tick,
+      stationId: "palletizer",
+      kind: "pallet_shipped",
+      message: "The forklift took a full pallet away.",
+    });
+  });
+
+  it("completes an active forklift swap even if the palletizer jams during it", () => {
+    const rng = createRng(42);
+    let state = createFactory(rng);
+    for (let t = 0; t < 600 && state.palletSwapTicksLeft === 0; t++) {
+      state = stepFactory(state, rng);
+    }
+    expect(state.palletSwapTicksLeft).toBe(PALLET_SWAP_TICKS);
+
+    for (let t = 0; t < 4; t++) state = stepFactory(state, rng);
+    state = injectFault(state, "palletizer", "jam");
+
+    for (let t = 0; t < PALLET_SWAP_TICKS - 5; t++) {
+      state = stepFactory(state, rng);
+      expect(state.palletSwapTicksLeft).toBeGreaterThan(0);
+      expect(requireStation(state, "palletizer").flow).toBe("stopped");
+      expect(requireStation(state, "palletizer").stopReason).toBe("jam");
+      expect(state.palletsShipped).toBe(0);
+    }
+
+    state = stepFactory(state, rng);
+    expect(state.palletSwapTicksLeft).toBe(0);
+    expect(state.palletsShipped).toBe(1);
+    expect(state.palletBoxes).toBe(0);
+    expect(requireStation(state, "palletizer").flow).toBe("stopped");
+    expect(
+      state.events.some(
+        (ev) => ev.message === "The forklift took a full pallet away.",
+      ),
+    ).toBe(true);
   });
 });

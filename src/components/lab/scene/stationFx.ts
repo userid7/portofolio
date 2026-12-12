@@ -13,11 +13,11 @@ export const HEAT_RISE = 0.55;
 export const FAULT_COLOR = { light: "#b91c1c", dark: "#f87171" } as const;
 
 export const HEAT_BASE_Y: Record<StationId, number> = {
-  infeed: 0.7,
   filler: 2.1,
   capper: 1.6,
   inspection: 1.65,
   packer: 1.85,
+  palletizer: 1.45,
 };
 
 export const HEAT_OFFSETS: readonly (readonly [number, number])[] = [

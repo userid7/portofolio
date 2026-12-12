@@ -1,6 +1,14 @@
 import type { FactoryState, StationId } from "@/lib/factory/factory";
 import { STATUS_COLOR } from "./status";
 
+const LABELS: Record<StationId, string> = {
+  filler: "Filler",
+  capper: "Capper",
+  inspection: "Inspection",
+  packer: "Case packer",
+  palletizer: "Robot palletizer",
+};
+
 /** 2D fallback when WebGL is unavailable: five boxes in a row with status marks. */
 export function LineSchematic({
   state,
@@ -59,7 +67,7 @@ export function LineSchematic({
               fontSize="13"
               fill="currentColor"
             >
-              {st.spec.name.replace("Vision ", "").replace(" conveyor", "")}
+              {LABELS[st.spec.id]}
             </text>
           </g>
         );

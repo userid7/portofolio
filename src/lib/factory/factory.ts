@@ -5,6 +5,10 @@ import { gaussian, type Rng } from "../lab/rng";
 
 export const TICK_SECONDS = 0.25;
 export const BUFFER_CAPACITY = 4;
+export const BOX_BOTTLES = 6;
+export const BOX_BUFFER_CAPACITY = 3;
+export const PALLET_CAPACITY = 5;
+export const PALLET_SWAP_TICKS = Math.round(8 / TICK_SECONDS);
 export const HISTORY = 40;
 export const TRIP_TICKS = 12;
 export const MINUTE_TICKS = 240;
@@ -12,7 +16,7 @@ export const EVENT_CAP = 50;
 export const REPAIR_TICKS = 32;
 
 export type StationId =
-  "infeed" | "filler" | "capper" | "inspection" | "packer";
+  "filler" | "capper" | "inspection" | "packer" | "palletizer";
 export const FAULT_KINDS = ["bearing", "overheating", "jam"] as const;
 export type FaultKind = (typeof FAULT_KINDS)[number];
 export type FlowState = "running" | "starved" | "blocked" | "stopped";
@@ -23,7 +27,8 @@ export type EventKind =
   | "tripped"
   | "repair_started"
   | "repaired"
-  | "speed_changed";
+  | "speed_changed"
+  | "pallet_shipped";
 
 export interface StationSpec {
   readonly id: StationId;
@@ -69,6 +74,9 @@ export interface FactoryState {
   readonly buffers: readonly number[];
   readonly packed: number;
   readonly rejected: number;
+  readonly palletBoxes: number;
+  readonly palletsShipped: number;
+  readonly palletSwapTicksLeft: number;
   readonly packedLastMinute: number;
   readonly packedTicks: readonly number[];
   readonly events: readonly FactoryEvent[];
@@ -82,11 +90,11 @@ export interface RepairOutcome {
 
 type R3 = readonly [number, number, number];
 const SPEC_ROWS: readonly [StationId, string, number, R3, R3][] = [
-  ["infeed", "Infeed conveyor", 1.28, [36, 0.8, 4.5], [0.5, 0.025, 0.1]],
   ["filler", "Filler", 1.6, [44, 1.6, 11.5], [0.6, 0.05, 0.25]],
   ["capper", "Capper", 1.44, [52, 2.1, 9.0], [0.7, 0.06, 0.2]],
   ["inspection", "Vision inspection", 1.12, [34, 0.4, 2.5], [0.4, 0.015, 0.06]],
   ["packer", "Case packer", 1.76, [48, 1.9, 10.5], [0.6, 0.06, 0.22]],
+  ["palletizer", "Robot palletizer", 4, [40, 1.5, 6.0], [0.5, 0.045, 0.15]],
 ];
 
 export const STATIONS: readonly StationSpec[] = SPEC_ROWS.map(
@@ -99,6 +107,12 @@ export const STATIONS: readonly StationSpec[] = SPEC_ROWS.map(
   }),
 );
 export const STATION_IDS: readonly StationId[] = STATIONS.map((s) => s.id);
+export const BOX_BUFFER_INDEX = STATIONS.findIndex((s) => s.id === "packer");
+
+/** Maximum number of items held in the buffer after station `index`. */
+export function bufferCapacity(index: number): number {
+  return index === BOX_BUFFER_INDEX ? BOX_BUFFER_CAPACITY : BUFFER_CAPACITY;
+}
 
 export const FAULT_SPEC: Record<FaultKind, readonly [Sensor, number]> = {
   bearing: ["vibration", 0.96],
@@ -188,6 +202,9 @@ export function createFactory(rng: Rng): FactoryState {
     buffers: [0, 0, 0, 0],
     packed: 0,
     rejected: 0,
+    palletBoxes: 0,
+    palletsShipped: 0,
+    palletSwapTicksLeft: 0,
     packedLastMinute: 0,
     packedTicks: [],
     events: [],
@@ -235,7 +252,23 @@ export function stepFactory(s: FactoryState, rng: Rng): FactoryState {
   const capper = stations.find((st) => st.spec.id === "capper");
   const rejectProb = capper?.status === "healthy" ? 0.02 : 0.25;
   const packedTicks = s.packedTicks.filter((t) => t > tick - MINUTE_TICKS);
-  let { packed, rejected } = s;
+  let { packed, rejected, palletBoxes, palletsShipped, palletSwapTicksLeft } =
+    s;
+
+  // A forklift swap already under way finishes even if the palletizer stops.
+  if (palletSwapTicksLeft > 0) {
+    palletSwapTicksLeft--;
+    if (palletSwapTicksLeft === 0) {
+      palletsShipped++;
+      palletBoxes = 0;
+      evs.push({
+        tick,
+        stationId: "palletizer",
+        kind: "pallet_shipped",
+        message: "The forklift took a full pallet away.",
+      });
+    }
+  }
 
   for (let i = stations.length - 1; i >= 0; i--) {
     const st = stations[i];
@@ -248,6 +281,10 @@ export function stepFactory(s: FactoryState, rng: Rng): FactoryState {
     }
     let { hasBottle, progress } = st;
     if (!hasBottle) {
+      if (st.spec.id === "palletizer" && palletSwapTicksLeft > 0) {
+        set(false, 0, "blocked");
+        continue;
+      }
       const prev = buffers[i - 1] ?? 0;
       if (i > 0 && prev === 0) {
         set(false, st.progress, "starved");
@@ -260,10 +297,23 @@ export function stepFactory(s: FactoryState, rng: Rng): FactoryState {
     progress += (TICK_SECONDS * s.speedPercent) / 100 / st.spec.cycleSeconds;
     // Cycle times round up to whole ticks because progress resets to 0.
     if (progress < 1) set(true, progress, "running");
-    else if (st.spec.id === "packer") {
-      packed++;
-      packedTicks.push(tick);
-      set(false, 0, "running");
+    else if (st.spec.id === "palletizer") {
+      palletBoxes++;
+      if (palletBoxes >= PALLET_CAPACITY) {
+        palletSwapTicksLeft = PALLET_SWAP_TICKS;
+        set(false, 0, "blocked");
+      } else {
+        set(false, 0, "running");
+      }
+    } else if (st.spec.id === "packer") {
+      if ((buffers[i] ?? 0) >= BOX_BUFFER_CAPACITY) {
+        set(true, 1, "blocked");
+      } else {
+        packed++;
+        packedTicks.push(tick);
+        if (packed % BOX_BOTTLES === 0) buffers[i] = (buffers[i] ?? 0) + 1;
+        set(false, 0, "running");
+      }
     } else if ((buffers[i] ?? 0) >= BUFFER_CAPACITY) set(true, 1, "blocked");
     else {
       if (st.spec.id === "inspection" && rng() < rejectProb) rejected++;
@@ -281,6 +331,9 @@ export function stepFactory(s: FactoryState, rng: Rng): FactoryState {
     buffers,
     packed,
     rejected,
+    palletBoxes,
+    palletsShipped,
+    palletSwapTicksLeft,
     packedTicks,
     packedLastMinute: packedTicks.length,
     events,
