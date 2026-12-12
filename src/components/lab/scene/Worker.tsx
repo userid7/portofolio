@@ -3,7 +3,12 @@
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { TICK_SECONDS, type FactoryState } from "../../../lib/factory/factory";
+import {
+  STATIONS,
+  TICK_SECONDS,
+  type FactoryState,
+  type StationId,
+} from "../../../lib/factory/factory";
 import {
   REPAIR_DURATION,
   repairPhase,
@@ -12,7 +17,7 @@ import {
   type RepairPhase,
   type WorkerGoal,
 } from "../../../lib/lab/crew";
-import { stationX } from "./layout";
+import { stationX, stationXById } from "./layout";
 import { applyPoseBlend, createPoseBlend } from "./workerBlend";
 import {
   WALKWAY_Z,
@@ -29,12 +34,13 @@ import {
 
 const { PI, sin, abs, max, min, atan2, hypot } = Math;
 const MIN_X = stationX(0) - 0.6;
-const MAX_X = stationX(4) + 0.6;
-const CAM_X = 7.624;
+const MAX_X = stationX(STATIONS.length - 1) + 0.6;
+const CAM_X = 7.924;
 const CAM_Z = 18.003;
 const PANIC_W = PI / 2;
-const BIN_L = stationX(3) - 0.45;
-const BIN_R = stationX(3) + 0.65;
+const INSP_X = stationXById("inspection");
+const BIN_L = INSP_X - 0.45;
+const BIN_R = INSP_X + 0.65;
 const TGT = { x: 0, z: WALKWAY_Z };
 const clamp = (v: number, lo: number, hi: number) => min(hi, max(lo, v));
 const smooth = (s: number) => s * s * (3 - 2 * s);
@@ -115,6 +121,7 @@ function stepWorker(
   rig: WorkerRig,
   a: Anim,
   goal: WorkerGoal,
+  repairId: StationId | undefined,
   paused: boolean,
   mats: WorkerMats,
   dt: number,
@@ -234,7 +241,14 @@ function stepWorker(
       a.facing = atan2(to.dx - from.dx, to.z - from.z);
     } else {
       a.facing = atan2(ph.spot.faceX, ph.spot.faceZ);
-      poseRepair(rig, ph, a.clock, sx, index === 3 ? 0.99 : 0.42, live);
+      poseRepair(
+        rig,
+        ph,
+        a.clock,
+        sx,
+        repairId === "inspection" ? 0.99 : 0.42,
+        live,
+      );
     }
   }
   a.z = max(a.z, minSafeZ(a.x));
@@ -261,6 +275,8 @@ export function Worker({
 }) {
   const invalidate = useThree((s) => s.invalidate);
   const goal = useMemo(() => workerGoal(state), [state]);
+  const repairId =
+    goal.kind === "repair" ? state.stations[goal.index]?.spec.id : undefined;
   const rig = useMemo(() => buildWorkerRig(), []);
   const mats = useMemo(() => createWorkerMats(theme), [theme]);
   const hitGeo = useMemo(
@@ -286,7 +302,7 @@ export function Worker({
   useEffect(() => {
     rig.applyMats(mats);
     if (paused) {
-      stepWorker(rig, anim, goal, true, mats, 0);
+      stepWorker(rig, anim, goal, repairId, true, mats, 0);
       hitRef.current?.position.set(
         anim.x,
         rig.root.position.y + HIT_CENTER_Y,
@@ -294,11 +310,11 @@ export function Worker({
       );
     }
     invalidate();
-  }, [rig, anim, goal, paused, mats, invalidate]);
+  }, [rig, anim, goal, repairId, paused, mats, invalidate]);
 
   useFrame((_, delta) => {
     if (paused) return;
-    stepWorker(rig, anim, goal, false, mats, min(delta, 0.1));
+    stepWorker(rig, anim, goal, repairId, false, mats, min(delta, 0.1));
     hitRef.current?.position.set(
       anim.x,
       rig.root.position.y + HIT_CENTER_Y,

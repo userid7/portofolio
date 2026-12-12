@@ -2,14 +2,16 @@
 
 import { Edges } from "@react-three/drei";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { Fragment, useEffect, useMemo, useRef } from "react";
+import { Fragment, useEffect, useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
 import {
+  BOX_BUFFER_INDEX,
   STATION_IDS,
   type FactoryState,
   type StationId,
   type StopReason,
 } from "../../../lib/factory/factory";
+import { RobotPalletizer } from "./RobotPalletizer";
 import * as L from "./layout";
 import {
   JOLT_DURATION,
@@ -26,11 +28,12 @@ import {
 } from "./stationFx";
 import {
   CAPPER_HEAD,
-  CASE,
   CONVEYOR_PARTS,
+  ENTRY_BELT_PARTS,
   IDX,
   LIGHT_MOUNT,
   LIGHT_Y,
+  OUTFEED_BELT_PARTS,
   ROT_NEG_90,
   STATION_PARTS,
   createLongPress,
@@ -49,6 +52,7 @@ type Props = {
   selectedId: StationId | null;
   hoveredId?: StationId | null;
   theme: Theme;
+  placedBoxRef: RefObject<boolean>;
   onSelect?: (id: StationId) => void;
   onHoverStation?: (id: StationId, over: boolean, x: number, y: number) => void;
   onMenuOpen?: (id: StationId, x: number, y: number) => void;
@@ -57,6 +61,7 @@ type Props = {
 /** Pixels the pointer may travel between down and up and still count as a click, not an orbit drag. */
 const CLICK_SLOP = 5;
 const LONG_PRESS_MS = 500;
+const NOOP: THREE.Object3D["raycast"] = () => {};
 const TMP_OFF: [number, number] = [0, 0];
 const TMP_PHASES: [HeatPhase, HeatPhase, HeatPhase] = [
   { progress: 0, opacity: 0 },
@@ -72,6 +77,7 @@ export function Stations({
   selectedId,
   hoveredId = null,
   theme,
+  placedBoxRef,
   onSelect,
   onHoverStation,
   onMenuOpen,
@@ -236,28 +242,41 @@ export function Stations({
     }
   });
 
-  const parts = (specs: readonly PartSpec[], stationId?: StationId) => {
+  const parts = (
+    specs: readonly PartSpec[],
+    stationId?: StationId,
+    noHit = false,
+  ) => {
     const bodyMat = stationId ? mats.bodyById[stationId] : mats.conveyorBody;
-    return specs.map(([k, r, d, pos, rot, thr = 15], i) => (
-      <mesh
-        key={i}
-        geometry={sh.geom(k, d)}
-        material={r === 0 ? bodyMat : mats.secondary}
-        position={pos}
-        rotation={rot}
-      >
-        <Edges color={mats.edge} threshold={thr} />
-      </mesh>
-    ));
+    return specs.map(([k, r, d, pos, rot, thr = 15], i) => {
+      const mat = r === 0 ? bodyMat : r === 1 ? mats.secondary : mats.pole;
+      return (
+        <mesh
+          key={i}
+          geometry={sh.geom(k, d)}
+          material={mat}
+          position={pos}
+          rotation={rot}
+          raycast={noHit ? NOOP : undefined}
+        >
+          {thr < 80 && (
+            <Edges
+              color={mats.edge}
+              threshold={thr}
+              raycast={noHit ? NOOP : undefined}
+            />
+          )}
+        </mesh>
+      );
+    });
   };
 
   const stack = (id: StationId) => {
     const { pos, h } = LIGHT_MOUNT[id];
-    const gPole = h > 0.7 ? sh.poleL : sh.poleS;
     const pm = mats.edgeMat;
     return (
       <group position={pos} ref={(g) => void (stackRefs.current[id] = g)}>
-        <mesh geometry={gPole} material={pm} position={[0, h / 2, 0]} />
+        <mesh geometry={sh.pole} material={pm} position={[0, h / 2, 0]} />
         {IDX.map((k) => (
           <mesh
             key={k}
@@ -276,30 +295,54 @@ export function Stations({
     hoveredId && hoveredId !== selectedId
       ? state.stations.findIndex((s) => s.spec.id === hoveredId)
       : -1;
-  const cases = Array.from(
-    { length: L.caseStackCount(state.packed) },
-    (_, k): PartSpec => ["b", 0, CASE, [1.18, 0.19 + k * 0.26, 0]],
-  );
 
   return (
     <group>
+      <group position={[L.ENTRY_BELT_CENTER_X, 0, 0]}>
+        {parts(ENTRY_BELT_PARTS, undefined, true)}
+      </group>
       {state.stations.map(({ spec: { id } }, i) => (
         <Fragment key={id}>
           {i < state.stations.length - 1 && (
-            <group position={[L.conveyorSegment(i).centerX, 0, 0]}>
-              {parts(CONVEYOR_PARTS)}
+            <group
+              position={[
+                i === BOX_BUFFER_INDEX
+                  ? L.BOX_BELT_CENTER_X
+                  : L.conveyorSegment(i).centerX,
+                0,
+                0,
+              ]}
+            >
+              {parts(
+                i === BOX_BUFFER_INDEX ? OUTFEED_BELT_PARTS : CONVEYOR_PARTS,
+                undefined,
+                true,
+              )}
             </group>
           )}
           <group position={[L.stationX(i), 0, 0]} {...pick(id)}>
-            <group ref={(g) => void (bodyRefs.current[id] = g)}>
-              {parts(STATION_PARTS[id], id)}
-              {id === "capper" && (
-                <group ref={capperRef} position={[0, 1.12, 0]}>
-                  {parts(CAPPER_HEAD, id)}
-                </group>
-              )}
-            </group>
-            {id === "packer" && parts(cases)}
+            {id === "palletizer" ? (
+              <>
+                {parts(STATION_PARTS.palletizer, id)}
+                <RobotPalletizer
+                  state={state}
+                  paused={paused}
+                  reduced={reduced}
+                  mats={mats}
+                  armRef={(g) => void (bodyRefs.current[id] = g)}
+                  placedBoxRef={placedBoxRef}
+                />
+              </>
+            ) : (
+              <group ref={(g) => void (bodyRefs.current[id] = g)}>
+                {parts(STATION_PARTS[id], id)}
+                {id === "capper" && (
+                  <group ref={capperRef} position={[0, 1.12, 0]}>
+                    {parts(CAPPER_HEAD, id)}
+                  </group>
+                )}
+              </group>
+            )}
             {stack(id)}
             <group ref={(g) => void (heatRefs.current[id] = g)} visible={false}>
               <primitive object={heatGroups[id]} dispose={null} />
@@ -313,6 +356,7 @@ export function Stations({
           material={sh.hoverRingMat}
           position={[L.stationX(hovIdx), 0.005, 0]}
           rotation={ROT_NEG_90}
+          raycast={NOOP}
         />
       )}
       {selIdx >= 0 && (
@@ -321,6 +365,7 @@ export function Stations({
           material={sh.ringMat}
           position={[L.stationX(selIdx), 0.006, 0]}
           rotation={ROT_NEG_90}
+          raycast={NOOP}
         />
       )}
     </group>

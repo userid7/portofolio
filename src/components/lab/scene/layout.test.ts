@@ -1,22 +1,43 @@
 import { describe, expect, it } from "vitest";
 import {
+  BOX_BUFFER_CAPACITY,
   createFactory,
+  PALLET_CAPACITY,
   STATIONS,
   type FactoryState,
 } from "../../../lib/factory/factory";
 import { createRng } from "../../../lib/lab/rng";
 import {
+  FORKLIFT_AT_X,
+  FORKLIFT_CYCLE_SECONDS,
+  FORKLIFT_HOME_X,
+  FORKLIFT_OUT_X,
+  forkliftPose,
+} from "./Forklift";
+import {
+  PICK_PROGRESS,
+  PLACE_PROGRESS,
+  robotPose,
+  solveArm,
+} from "./RobotPalletizer";
+import {
   BOTTLE_Y,
   bottleTargets,
-  caseStackCount,
+  BOX_BELT_END_X,
+  BOX_BELT_START_X,
+  BOX_BELT_Y,
+  BOX_PICK_X,
+  BOX_WIDTH,
+  boxTargets,
   computeOrthoZoom,
   conveyorSegment,
   FIT_HEIGHT,
   FIT_WIDTH,
-  MAX_CASE_STACK,
+  PALLET_X,
   STATION_HALF_SPAN,
   STATION_SPACING,
   stationX,
+  stationXById,
 } from "./layout";
 
 function emptyFactory(): FactoryState {
@@ -36,8 +57,15 @@ function withStations(
   };
 }
 
-describe("stationX and conveyorSegment", () => {
-  it("centers all STATIONS on x = 0 in order with 3.2 spacing", () => {
+describe("stationX, stationXById, and conveyorSegment", () => {
+  it("centers all five STATIONS on x = 0 in order with 3.2 spacing", () => {
+    expect(STATIONS.map((s) => s.id)).toEqual([
+      "filler",
+      "capper",
+      "inspection",
+      "packer",
+      "palletizer",
+    ]);
     const xs = STATIONS.map((_, i) => stationX(i));
     const sum = xs.reduce((acc, x) => acc + x, 0);
     expect(sum).toBeCloseTo(0, 10);
@@ -50,6 +78,10 @@ describe("stationX and conveyorSegment", () => {
       expect(curr).toBeGreaterThan(prev);
       expect(curr - prev).toBeCloseTo(STATION_SPACING, 10);
     }
+
+    STATIONS.forEach((s, i) => {
+      expect(stationXById(s.id)).toBe(stationX(i));
+    });
   });
 
   it("places conveyor segments cleanly between adjacent stations", () => {
@@ -68,13 +100,17 @@ describe("bottleTargets", () => {
     expect(bottleTargets(state)).toEqual([]);
   });
 
-  it("places a station bottle at entry side for progress 0 and exit side for progress 1", () => {
+  it("places bottle stations at entry/exit and ignores palletizer and box buffer", () => {
     const base = emptyFactory();
-    const state = withStations(base, {
-      0: { hasBottle: true, progress: 0 },
-      2: { hasBottle: true, progress: 0.5 },
-      4: { hasBottle: true, progress: 1 },
-    });
+    const state: FactoryState = {
+      ...withStations(base, {
+        0: { hasBottle: true, progress: 0 },
+        2: { hasBottle: true, progress: 0.5 },
+        3: { hasBottle: true, progress: 1 },
+        4: { hasBottle: true, progress: 0.5 },
+      }),
+      buffers: [0, 0, 0, 3],
+    };
 
     const targets = bottleTargets(state);
     expect(targets).toHaveLength(3);
@@ -88,24 +124,24 @@ describe("bottleTargets", () => {
     expect(targets[1]?.y).toBe(BOTTLE_Y);
     expect(targets[1]?.z).toBe(0);
 
-    expect(targets[2]?.key).toBe("station-palletizer");
-    expect(targets[2]?.x).toBeCloseTo(stationX(4) + STATION_HALF_SPAN, 10);
+    expect(targets[2]?.key).toBe("station-packer");
+    expect(targets[2]?.x).toBeCloseTo(stationX(3) + STATION_HALF_SPAN, 10);
     expect(targets[2]?.y).toBe(BOTTLE_Y);
     expect(targets[2]?.z).toBe(0);
   });
 
   it("clamps out-of-range station progress cleanly", () => {
     const state = withStations(emptyFactory(), {
-      1: { hasBottle: true, progress: -0.5 },
-      3: { hasBottle: true, progress: 1.5 },
+      0: { hasBottle: true, progress: -0.5 },
+      2: { hasBottle: true, progress: 1.5 },
     });
 
     const targets = bottleTargets(state);
-    expect(targets[0]?.x).toBeCloseTo(stationX(1) - STATION_HALF_SPAN, 10);
-    expect(targets[1]?.x).toBeCloseTo(stationX(3) + STATION_HALF_SPAN, 10);
+    expect(targets[0]?.x).toBeCloseTo(stationX(0) - STATION_HALF_SPAN, 10);
+    expect(targets[1]?.x).toBeCloseTo(stationX(2) + STATION_HALF_SPAN, 10);
   });
 
-  it("places 4 bottles on a full buffer segment from downstream end upstream", () => {
+  it("places 4 bottles on a full bottle buffer segment from downstream end upstream", () => {
     const state: FactoryState = {
       ...emptyFactory(),
       buffers: [0, 4, 0, 0],
@@ -167,19 +203,50 @@ describe("bottleTargets", () => {
   });
 });
 
-describe("caseStackCount and computeOrthoZoom", () => {
-  it("grows closed case stack slowly with packed count and caps at MAX_CASE_STACK", () => {
-    expect(caseStackCount(0)).toBe(0);
-    expect(caseStackCount(5)).toBe(0);
-    expect(caseStackCount(6)).toBe(1);
-    expect(caseStackCount(18)).toBe(3);
-    expect(caseStackCount(1000)).toBe(MAX_CASE_STACK);
-  });
+describe("boxTargets", () => {
+  it("places 0 to 3 boxes on the packer-to-palletizer belt in pick-to-packer order", () => {
+    const empty = emptyFactory();
+    expect(boxTargets(empty)).toEqual([]);
 
-  it("fits both 16:9 and 4:5 viewports and handles resize", () => {
+    const full: FactoryState = {
+      ...empty,
+      buffers: [0, 0, 0, BOX_BUFFER_CAPACITY],
+    };
+    const boxes = boxTargets(full);
+    expect(boxes).toHaveLength(BOX_BUFFER_CAPACITY);
+    expect(boxes[0]?.x).toBeCloseTo(BOX_PICK_X, 10);
+
+    for (let k = 0; k < boxes.length; k++) {
+      const box = boxes[k];
+      expect(box).toBeDefined();
+      if (!box) continue;
+      expect(box.x - BOX_WIDTH / 2).toBeGreaterThanOrEqual(
+        BOX_BELT_START_X - 1e-9,
+      );
+      expect(box.x + BOX_WIDTH / 2).toBeLessThanOrEqual(BOX_BELT_END_X + 1e-9);
+      expect(box.y).toBe(BOX_BELT_Y);
+      expect(box.z).toBe(0);
+      if (k > 0) {
+        const prev = boxes[k - 1];
+        expect((prev?.x ?? 0) - box.x).toBeGreaterThanOrEqual(BOX_WIDTH);
+      }
+    }
+
+    const capped = boxTargets({ ...empty, buffers: [0, 0, 0, 9] });
+    expect(capped).toHaveLength(BOX_BUFFER_CAPACITY);
+    expect(capped[0]).toEqual(boxes[0]);
+  });
+});
+
+describe("computeOrthoZoom, robotPose, and forkliftPose", () => {
+  it("fits desktop, phone 2:1, and tall 4:5 viewports", () => {
     const wide = computeOrthoZoom(960, 540);
     expect(960 / wide).toBeGreaterThanOrEqual(FIT_WIDTH - 1e-9);
     expect(540 / wide).toBeGreaterThanOrEqual(FIT_HEIGHT - 1e-9);
+
+    const phone = computeOrthoZoom(360, 180);
+    expect(360 / phone).toBeGreaterThanOrEqual(FIT_WIDTH - 1e-9);
+    expect(180 / phone).toBeGreaterThanOrEqual(FIT_HEIGHT - 1e-9);
 
     const tall = computeOrthoZoom(360, 450);
     expect(360 / tall).toBeGreaterThanOrEqual(FIT_WIDTH - 1e-9);
@@ -187,5 +254,52 @@ describe("caseStackCount and computeOrthoZoom", () => {
     expect(tall).toBeLessThan(wide);
 
     expect(computeOrthoZoom(0, 400)).toBe(1);
+  });
+
+  it("solves robot arm poses smoothly from home to pick, place, and back", () => {
+    const home = robotPose(0, 0);
+    expect(home.yaw).toBeCloseTo(Math.PI / 2, 10);
+    expect(robotPose(1, 0)).toEqual(home);
+
+    const pick = robotPose(PICK_PROGRESS, 0);
+    expect(pick.yaw).toBeCloseTo(Math.PI, 10);
+
+    for (let n = 0; n < PALLET_CAPACITY; n++) {
+      const place = robotPose(PLACE_PROGRESS, n);
+      expect(place.yaw).toBeCloseTo(0, 10);
+      expect(Number.isFinite(place.upZ)).toBe(true);
+      expect(Number.isFinite(place.foreZ)).toBe(true);
+      expect(Number.isFinite(place.wristZ)).toBe(true);
+    }
+
+    const ik = solveArm(1.2, 0, { upZ: 0, foreZ: 0, wristZ: 0 });
+    expect(ik.foreZ).toBeLessThan(0);
+    expect(ik.wristZ).toBeCloseTo(-ik.foreZ - ik.upZ, 10);
+  });
+
+  it("drives forklift in, lifts full pallet, swaps off-screen, lowers empty, and reverses out", () => {
+    const idle = forkliftPose(2, false);
+    expect(idle.visible).toBe(false);
+    expect(idle.palletX).toBe(PALLET_X);
+
+    expect(forkliftPose(0, true).x).toBeCloseTo(FORKLIFT_HOME_X, 10);
+    const lifting = forkliftPose(2.4, true);
+    expect(lifting.x).toBeCloseTo(FORKLIFT_AT_X, 10);
+    expect(lifting.lift).toBeGreaterThan(0);
+    expect(lifting.palletFull).toBe(true);
+
+    const turning = forkliftPose(4.6, true);
+    expect(turning.x).toBeCloseTo(FORKLIFT_OUT_X, 10);
+    expect(turning.palletFull).toBe(false);
+
+    const lowered = forkliftPose(6.8, true);
+    expect(lowered.x).toBeCloseTo(FORKLIFT_AT_X, 10);
+    expect(lowered.lift).toBeCloseTo(0, 10);
+    expect(lowered.palletX).toBeCloseTo(PALLET_X, 10);
+    expect(lowered.palletFull).toBe(false);
+
+    const end = forkliftPose(FORKLIFT_CYCLE_SECONDS, true);
+    expect(end.x).toBeCloseTo(FORKLIFT_HOME_X, 10);
+    expect(end.palletX).toBeCloseTo(PALLET_X, 10);
   });
 });

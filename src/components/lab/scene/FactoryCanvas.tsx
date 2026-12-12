@@ -18,6 +18,7 @@ import {
   type StationId,
 } from "../../../lib/factory/factory";
 import { Bottles } from "./Bottles";
+import { Forklift } from "./Forklift";
 import { HoverCard, clampOverlay, type HoverTarget } from "./HoverCard";
 import { StationMenu } from "./StationMenu";
 import { Stations } from "./Stations";
@@ -37,8 +38,8 @@ export interface FactoryCanvasProps {
 }
 
 const DEG = Math.PI / 180;
-const TARGET: [number, number, number] = [0.35, 0.9, 0];
-const CAM_POS: [number, number, number] = [7.624, 15.007, 18.003];
+const TARGET: [number, number, number] = [0.65, 0.9, 0];
+const CAM_POS: [number, number, number] = [7.924, 15.007, 18.003];
 const FLOOR_COLOR = { light: "#f4f4f2", dark: "#181818" } as const;
 const CARD_OFFSET = 12;
 const COARSE = "(pointer: coarse)";
@@ -158,6 +159,7 @@ export default function FactoryCanvas(props: FactoryCanvasProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const labelRef = useRef<HTMLSpanElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  const placedBoxRef = useRef(false);
   const pointerRef = useRef({ x: 0, y: 0 });
 
   const [hoveredStation, setHoveredStation] = useState<StationId | null>(null);
@@ -286,9 +288,17 @@ export default function FactoryCanvas(props: FactoryCanvasProps) {
             selectedId={props.selectedId}
             hoveredId={menu || workerHovered ? null : hoveredStation}
             theme={props.theme}
+            placedBoxRef={placedBoxRef}
             onSelect={props.onSelect}
             onHoverStation={handleStationHover}
             onMenuOpen={openMenu}
+          />
+          <Forklift
+            state={props.state}
+            paused={props.paused}
+            reduced={props.reduced}
+            theme={props.theme}
+            placedBoxRef={placedBoxRef}
           />
           <Bottles state={props.state} paused={props.paused} />
           <Worker

@@ -9,25 +9,58 @@ import { FAULT_COLOR, createHeatWaveGeometry } from "./stationFx";
 
 export type Theme = "light" | "dark";
 export type Vec3 = readonly [number, number, number];
-export type PartSpec = readonly ["b" | "c", 0 | 1, Vec3, Vec3, Vec3?, number?];
+export type PartSpec = readonly [
+  "b" | "c",
+  0 | 1 | 2,
+  Vec3,
+  Vec3,
+  Vec3?,
+  number?,
+];
 
 export const PALETTE = {
-  light: { body: "#ffffff", secondary: "#e3e3e0", edge: "#111111" },
-  dark: { body: "#2a2a2a", secondary: "#222222", edge: "#a3a3a0" },
+  light: {
+    body: "#ffffff",
+    secondary: "#e3e3e0",
+    edge: "#111111",
+    pole: "#2f2f2f",
+  },
+  dark: {
+    body: "#2a2a2a",
+    secondary: "#222222",
+    edge: "#a3a3a0",
+    pole: "#8a8a86",
+  },
 } as const;
 
 export const ROT_X_90: Vec3 = [Math.PI / 2, 0, 0];
 export const ROT_NEG_90: Vec3 = [-Math.PI / 2, 0, 0];
-export const CASE: Vec3 = [0.58, 0.26, 0.54];
 const PASS_BED: PartSpec = ["b", 1, [1.4, 0.12, 0.66], [0, 0.46, 0]];
 const PEDESTAL: PartSpec = ["b", 0, [1.16, 0.4, 0.58], [0, 0.2, 0]];
 export const LIGHT_Y = [0.045, 0.14, 0.235] as const;
 export const IDX = [0, 1, 2] as const;
 
+export const ENTRY_BELT_PARTS: readonly PartSpec[] = [
+  ["b", 1, [L.ENTRY_BELT_LENGTH, 0.12, 0.66], [0, 0.46, 0]],
+  ["b", 0, [0.1, 0.4, 0.56], [-0.42, 0.2, 0]],
+  ["b", 0, [0.1, 0.4, 0.56], [0.42, 0.2, 0]],
+];
+
 export const CONVEYOR_PARTS: readonly PartSpec[] = [
   ["b", 1, [L.CONVEYOR_LENGTH, 0.12, 0.66], [0, 0.46, 0]],
   ["b", 0, [0.1, 0.4, 0.56], [-0.65, 0.2, 0]],
   ["b", 0, [0.1, 0.4, 0.56], [0.65, 0.2, 0]],
+];
+
+export const OUTFEED_BELT_PARTS: readonly PartSpec[] = [
+  ["b", 1, [L.BOX_BELT_LENGTH, 0.12, 0.66], [0, 0.46, 0]],
+  ["b", 0, [0.1, 0.4, 0.56], [-0.54, 0.2, 0]],
+  ["b", 0, [0.1, 0.4, 0.56], [0.54, 0.2, 0]],
+  ["c", 2, [0.03, 0.62, 8], [-0.6, 0.52, 0], ROT_X_90, 90],
+  ["c", 2, [0.03, 0.62, 8], [-0.3, 0.52, 0], ROT_X_90, 90],
+  ["c", 2, [0.03, 0.62, 8], [0, 0.52, 0], ROT_X_90, 90],
+  ["c", 2, [0.03, 0.62, 8], [0.3, 0.52, 0], ROT_X_90, 90],
+  ["c", 2, [0.03, 0.62, 8], [0.6, 0.52, 0], ROT_X_90, 90],
 ];
 
 export const STATION_PARTS: Record<StationId, readonly PartSpec[]> = {
@@ -67,7 +100,6 @@ export const STATION_PARTS: Record<StationId, readonly PartSpec[]> = {
     ["b", 0, [1.28, 1.56, 1.06], [0.12, 0.78, -0.04]],
     ["b", 1, [0.12, 0.56, 0.62], [-0.53, 0.74, 0]],
     ["b", 1, [0.9, 0.2, 0.8], [0.12, 1.66, -0.04]],
-    ["b", 1, [0.72, 0.06, 0.68], [1.18, 0.03, 0]],
   ],
   palletizer: [["b", 1, [0.8, 0.16, 0.8], [0, 0.08, 0]]],
 };
@@ -103,8 +135,7 @@ export function createStationShared() {
   };
   const seg = geom("c", [0.065, 0.09, 10]);
   const cap = geom("c", [0.07, 0.03, 10]);
-  const poleS = geom("c", [0.025, 0.5, 8]);
-  const poleL = geom("c", [0.025, 0.95, 8]);
+  const pole = geom("c", [0.025, 0.5, 8]);
   const ring = new THREE.RingGeometry(1.02, 1.1, 32);
   const heatGeo = createHeatWaveGeometry();
   map.set("ring", ring);
@@ -148,8 +179,7 @@ export function createStationShared() {
     geom,
     seg,
     cap,
-    poleS,
-    poleL,
+    pole,
     ring,
     heatGeo,
     heatInitMat,
@@ -172,6 +202,7 @@ export function createStationMats(theme: Theme) {
   ) as Record<StationId, THREE.MeshStandardMaterial>;
   const conveyorBody = m(p.body);
   const secondary = m(p.secondary);
+  const pole = m(p.pole, 0.75, 0.08);
   const edgeMat = m(p.edge, 0.7, 0.1);
   const heat = IDX.map(
     () =>
@@ -189,6 +220,7 @@ export function createStationMats(theme: Theme) {
   const all: THREE.Material[] = [
     conveyorBody,
     secondary,
+    pole,
     edgeMat,
     ...Object.values(bodyById),
     ...heat,
@@ -197,6 +229,7 @@ export function createStationMats(theme: Theme) {
     bodyById,
     conveyorBody,
     secondary,
+    pole,
     edgeMat,
     heat,
     baseColor: new THREE.Color(p.body),
@@ -205,6 +238,8 @@ export function createStationMats(theme: Theme) {
     all,
   };
 }
+
+export type StationMats = ReturnType<typeof createStationMats>;
 
 export function paintLight(
   grp: THREE.Group | null | undefined,
