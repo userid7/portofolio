@@ -46,3 +46,4 @@ reference_1.png
 
 # Cloudflare local secrets
 .dev.vars
+.wrangler/

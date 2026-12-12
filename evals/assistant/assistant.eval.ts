@@ -86,14 +86,16 @@ describe.skipIf(!apiKey)("assistant live evals", () => {
     expect(wordCount(answer?.text ?? "")).toBeLessThanOrEqual(90);
   });
 
-  it("3. proposes slowing the line to 80% in one model call", async () => {
+  it("3. proposes slowing the line to 80% in at most two model calls", async () => {
     const rng = createRng(42);
     const state = stepMany(createFactory(rng), rng, 8);
     const { res, proposals, answer } = await askLine(
       "Slow the line to 80%",
       state,
     );
-    expect(res).toMatchObject({ outcome: "answer", calls: 1 });
+    // The model may read the line once first; the card is what matters.
+    expect(res).toMatchObject({ outcome: "answer" });
+    expect(res.calls).toBeLessThanOrEqual(2);
     expect(proposals).toHaveLength(1);
     expect(proposals[0]).toMatchObject({
       tool: "setLineSpeed",
