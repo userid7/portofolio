@@ -13,6 +13,8 @@ import { runTool } from "@/lib/factory/tools";
 import { createRng } from "@/lib/lab/rng";
 import { LineSchematic } from "./LineSchematic";
 import { OperatorPanel } from "./OperatorPanel";
+import { lineCaption } from "./caption";
+import { StatusMark } from "./status";
 
 const SEED = 2026;
 const REDUCED = "(prefers-reduced-motion: reduce)";
@@ -142,10 +144,19 @@ export function LabDemo({ description }: { description: string }) {
     }
   }
 
+  const caption = lineCaption(sim.factory);
+
   return (
     <div ref={rootRef} className="grid gap-6 lg:grid-cols-12">
-      <figure className="lg:sticky lg:top-24 lg:col-span-7 lg:self-start">
-        <div className="aspect-[16/11] overflow-hidden rounded-2xl border border-rule bg-bg lg:aspect-[16/10]">
+      {/* Sticky on phones too, so the visitor sees what their button did. */}
+      <figure className="sticky top-16 z-10 -mx-1 bg-band px-1 pt-2 pb-3 lg:top-24 lg:col-span-7 lg:self-start lg:pt-0">
+        <p className="mb-3 flex min-h-12 items-start gap-2 text-lead lg:min-h-0">
+          <span className="flex h-[1lh] items-center">
+            <StatusMark status={caption.status} />
+          </span>
+          {caption.text}
+        </p>
+        <div className="relative aspect-[16/10] overflow-hidden rounded-2xl border border-rule bg-bg">
           {!near ? (
             <Loading />
           ) : webgl ? (
@@ -164,7 +175,14 @@ export function LabDemo({ description }: { description: string }) {
         </div>
         <figcaption className="mt-3 text-small text-muted">
           <span className="sr-only">{description} </span>
-          Simulated data. Click a machine to pick it, drag to turn the view.
+          <span className="flex gap-6 text-ink tabular-nums">
+            <span>Packed {sim.factory.packed}</span>
+            <span>Rejected {sim.factory.rejected}</span>
+            <span>{sim.factory.packedLastMinute} a minute</span>
+          </span>
+          <span className="mt-1 block">
+            Click a machine to pick it, drag to turn the view.
+          </span>
         </figcaption>
       </figure>
       <div className="lg:col-span-5">

@@ -23,14 +23,6 @@ export function Lab() {
         ))}
       </ol>
       <LabDemo description={lab.diagramDescription} />
-      <div className="mt-12 grid gap-6 border-t border-rule pt-8 lg:grid-cols-12">
-        <h3 className="text-h3 font-medium lg:col-span-4">{lab.whyTitle}</h3>
-        <ul className="space-y-3 text-muted lg:col-span-7 lg:col-start-6">
-          {lab.why.map((s) => (
-            <li key={s}>{s}</li>
-          ))}
-        </ul>
-      </div>
     </Section>
   );
 }
