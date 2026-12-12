@@ -6,7 +6,8 @@ interface Env extends AssistantEnv {
 
 export const onRequestPost: PagesFunction<Env> = (context) =>
   handleAssistant(context.request, context.env, {
-    fetch,
+    // Wrapped: workerd throws "Illegal invocation" when fetch is called as a method of deps.
+    fetch: (input, init) => fetch(input, init),
     kv: context.env.KV,
     now: Date.now,
     waitUntil: context.waitUntil.bind(context),

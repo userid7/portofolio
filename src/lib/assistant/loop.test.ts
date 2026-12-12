@@ -164,7 +164,7 @@ describe("runLoop", () => {
       },
       {
         type: "answer",
-        text: "I suggest 1 change. Press Apply on each card.",
+        text: "I suggest 1 change. Press Apply on the card.",
         model: "m1",
         tick: 4,
       },

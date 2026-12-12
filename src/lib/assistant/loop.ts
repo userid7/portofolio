@@ -185,9 +185,10 @@ export async function runLoop(input: RunLoopInput): Promise<LoopResult> {
     proposals = step.proposals;
     messages.push(...step.out);
     if (step.allAct && step.turnProposals > 0) {
-      const noun = proposals === 1 ? "change" : "changes";
       return emitAnswer(
-        `I suggest ${proposals} ${noun}. Press Apply on each card.`,
+        proposals === 1
+          ? "I suggest 1 change. Press Apply on the card."
+          : `I suggest ${proposals} changes. Press Apply on each card.`,
         activeModel,
       );
     }
