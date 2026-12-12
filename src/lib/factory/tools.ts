@@ -43,7 +43,11 @@ const def = <const N extends string>(
 });
 
 export const TOOLS = [
-  def("getLineStatus", "Get line counters, speed, and station states.", {}),
+  def(
+    "getLineStatus",
+    "Get line counters, speed, station states with stop reasons and fault kinds, buffers, and the last 5 events.",
+    {},
+  ),
   def("getStation", "Get readings, z-scores, and fault state.", { id: P.id }),
   def("injectFault", "Inject a station fault.", { id: P.id, kind: P.kind }),
   def("repairStation", "Repair a faulted or stopped station.", { id: P.id }),
@@ -87,10 +91,36 @@ export function runTool(s: S, name: string, args: unknown): R {
       const stations = s.stations.map((st) => {
         const { id, name } = st.spec;
         const score = Math.round(st.score * 10) / 10;
-        return { id, name, flow: st.flow, status: st.status, score };
+        const faultKind = st.fault ? st.fault.kind : null;
+        return {
+          id,
+          name,
+          flow: st.flow,
+          status: st.status,
+          score,
+          stopReason: st.stopReason,
+          faultKind,
+        };
       });
+      const buffers = [...s.buffers];
+      const events = s.events
+        .slice(-5)
+        .map(({ tick, stationId, kind, message }) => ({
+          tick,
+          stationId,
+          kind,
+          message,
+        }));
       const { packed, rejected, packedLastMinute, speedPercent } = s;
-      const d = { stations, packed, rejected, packedLastMinute, speedPercent };
+      const d = {
+        stations,
+        packed,
+        rejected,
+        packedLastMinute,
+        speedPercent,
+        buffers,
+        events,
+      };
       return ok(s, d);
     }
     case "setLineSpeed": {

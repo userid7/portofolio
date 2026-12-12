@@ -70,6 +70,55 @@ describe("read-only tools", () => {
     expect(res.result.data.speedPercent).toBe(100);
   });
 
+  it("getLineStatus returns stopReason, faultKind, cloned buffers, and the last 5 events", () => {
+    const rng = createRng(42);
+    let state = makeWarmedFactory(42, 20);
+    for (const percent of [90, 95, 100, 105]) {
+      const sped = runTool(state, "setLineSpeed", { percent });
+      expect(sped.result.ok).toBe(true);
+      state = sped.state;
+    }
+    state = runTool(state, "injectFault", { id: "capper", kind: "jam" }).state;
+    state = runTool(state, "injectFault", {
+      id: "filler",
+      kind: "bearing",
+    }).state;
+    for (let t = 0; t < 20; t++) state = stepFactory(state, rng);
+    expect(state.events.length).toBeGreaterThan(5);
+
+    const res = runTool(state, "getLineStatus", {});
+    expect(res.state).toBe(state);
+    expect(res.result.ok).toBe(true);
+    if (!res.result.ok) return;
+
+    const stations = res.result.data.stations as Array<Record<string, unknown>>;
+    const byId = Object.fromEntries(stations.map((st) => [st.id, st]));
+    expect(byId.capper?.stopReason).toBe("jam");
+    expect(byId.capper?.faultKind).toBe("jam");
+    expect(byId.filler?.faultKind).toBe("bearing");
+    expect(byId.infeed?.stopReason).toBeNull();
+    expect(byId.infeed?.faultKind).toBeNull();
+
+    const buffers = res.result.data.buffers as number[];
+    expect(buffers).toHaveLength(4);
+    expect(buffers).toEqual(state.buffers);
+    expect(buffers).not.toBe(state.buffers);
+    expect(buffers[1]).toBeGreaterThan(0);
+
+    const events = res.result.data.events as Array<Record<string, unknown>>;
+    expect(events).toHaveLength(5);
+    expect(events).toEqual(state.events.slice(-5));
+    for (const ev of events) {
+      expect(Object.keys(ev).sort()).toEqual([
+        "kind",
+        "message",
+        "stationId",
+        "tick",
+      ]);
+    }
+    expect(JSON.parse(JSON.stringify(res.result))).toEqual(res.result);
+  });
+
   it("getStation returns same state reference and cloned station telemetry", () => {
     const state = makeWarmedFactory();
     const res = runTool(state, "getStation", { id: "capper" });
