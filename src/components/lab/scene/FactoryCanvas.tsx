@@ -2,13 +2,20 @@
 
 import { OrbitControls, OrthographicCamera } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import type { FactoryState, StationId } from "../../../lib/factory/factory";
+import {
+  getStationById,
+  type FactoryState,
+  type FaultKind,
+  type StationId,
+} from "../../../lib/factory/factory";
 import { Bottles } from "./Bottles";
-import { computeOrthoZoom, stationX } from "./layout";
+import { HoverCard, clampOverlay, type HoverTarget } from "./HoverCard";
+import { StationMenu } from "./StationMenu";
 import { Stations } from "./Stations";
 import { Worker } from "./Worker";
+import { computeOrthoZoom, stationX } from "./layout";
 
 export interface FactoryCanvasProps {
   state: FactoryState;
@@ -17,12 +24,15 @@ export interface FactoryCanvasProps {
   selectedId: StationId | null;
   theme: "light" | "dark";
   onSelect?: (id: StationId) => void;
+  onBreak?: (id: StationId, kind: FaultKind) => void;
+  onRepairAt?: (id: StationId) => void;
 }
 
 const DEG = Math.PI / 180;
 const TARGET: [number, number, number] = [0.35, 0.9, 0];
 const CAM_POS: [number, number, number] = [7.624, 15.007, 18.003];
 const FLOOR_COLOR = { light: "#f4f4f2", dark: "#181818" } as const;
+const CARD_OFFSET = 12;
 
 function SceneRig({ theme }: { theme: "light" | "dark" }) {
   const size = useThree((s) => s.size);
@@ -102,41 +112,188 @@ function LabelTracker({
   return null;
 }
 
-/** Decorative 3D view of the five-station bottling line. */
+interface MenuState {
+  readonly id: StationId;
+  readonly x: number;
+  readonly y: number;
+  readonly seq: number;
+}
+
+/** Decorative 3D view of the five-station bottling line with hover cards and context actions. */
 export default function FactoryCanvas(props: FactoryCanvasProps) {
-  const label = useRef<HTMLSpanElement>(null);
-  const place = (x: number, y: number) => {
-    if (label.current)
-      label.current.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
-  };
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const pointerRef = useRef({ x: 0, y: 0 });
+
+  const [hoveredStation, setHoveredStation] = useState<StationId | null>(null);
+  const [workerHovered, setWorkerHovered] = useState(false);
+  const [menu, setMenu] = useState<MenuState | null>(null);
+
+  const placeLabel = useCallback((x: number, y: number) => {
+    if (labelRef.current)
+      labelRef.current.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+  }, []);
+
+  const syncCardPosition = useCallback(() => {
+    const card = cardRef.current;
+    const wrap = wrapperRef.current;
+    if (!card || !wrap) return;
+    const pos = clampOverlay(
+      pointerRef.current.x,
+      pointerRef.current.y,
+      card.offsetWidth,
+      card.offsetHeight,
+      wrap.clientWidth,
+      wrap.clientHeight,
+      CARD_OFFSET,
+      CARD_OFFSET,
+    );
+    card.style.transform = `translate(${pos.x}px, ${pos.y}px)`;
+  }, []);
+
+  const setPointerFromClient = useCallback(
+    (clientX: number, clientY: number) => {
+      const rect = wrapperRef.current?.getBoundingClientRect();
+      if (!rect) return null;
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+      pointerRef.current = { x, y };
+      return { x, y };
+    },
+    [],
+  );
+
+  const handleStationHover = useCallback(
+    (id: StationId, over: boolean, clientX: number, clientY: number) => {
+      if (over) {
+        setPointerFromClient(clientX, clientY);
+        setHoveredStation(id);
+      } else {
+        setHoveredStation((prev) => (prev === id ? null : prev));
+      }
+    },
+    [setPointerFromClient],
+  );
+
+  const handleWorkerHover = useCallback(
+    (over: boolean, clientX: number, clientY: number) => {
+      if (over) setPointerFromClient(clientX, clientY);
+      setWorkerHovered(over);
+    },
+    [setPointerFromClient],
+  );
+
+  const openMenu = useCallback(
+    (id: StationId, clientX: number, clientY: number) => {
+      const local = setPointerFromClient(clientX, clientY);
+      if (!local) return;
+      setHoveredStation(null);
+      setWorkerHovered(false);
+      setMenu((prev) => ({
+        id,
+        x: local.x,
+        y: local.y,
+        seq: (prev?.seq ?? 0) + 1,
+      }));
+    },
+    [setPointerFromClient],
+  );
+
+  const closeMenu = useCallback((restoreFocus = true) => {
+    setMenu(null);
+    if (restoreFocus) wrapperRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  const hoverTarget: HoverTarget | null = menu
+    ? null
+    : workerHovered
+      ? { kind: "worker" }
+      : hoveredStation
+        ? { kind: "station", id: hoveredStation }
+        : null;
+
   const index = props.state.stations.findIndex(
     (s) => s.spec.id === props.selectedId,
   );
+  const menuStation = menu ? getStationById(props.state, menu.id) : undefined;
+
   return (
-    <div className="relative h-full w-full" aria-hidden="true">
-      <Canvas
-        orthographic
-        flat
-        shadows={false}
-        dpr={[1, 1.5]}
-        frameloop={props.paused ? "demand" : "always"}
-        gl={{ alpha: true, antialias: true }}
-      >
-        <ambientLight intensity={1.9} />
-        <directionalLight position={[10, 16, 12]} intensity={1.6} />
-        <SceneRig theme={props.theme} />
-        <Stations {...props} />
-        <Bottles state={props.state} paused={props.paused} />
-        <Worker state={props.state} paused={props.paused} theme={props.theme} />
-        <LabelTracker index={index} place={place} />
-      </Canvas>
-      {index >= 0 && (
-        <span
-          ref={label}
-          className="pointer-events-none absolute top-0 left-0 rounded-full bg-ink px-3 py-1 text-pill font-medium whitespace-nowrap text-bg"
+    <div
+      ref={wrapperRef}
+      tabIndex={-1}
+      onPointerMove={(e) => {
+        if (e.pointerType === "touch") return;
+        setPointerFromClient(e.clientX, e.clientY);
+        syncCardPosition();
+      }}
+      onPointerLeave={() => {
+        setHoveredStation(null);
+        setWorkerHovered(false);
+      }}
+      className="relative h-full w-full rounded-2xl"
+    >
+      <div className="h-full w-full" aria-hidden="true">
+        <Canvas
+          orthographic
+          flat
+          shadows={false}
+          dpr={[1, 1.5]}
+          frameloop={props.paused ? "demand" : "always"}
+          gl={{ alpha: true, antialias: true }}
         >
-          {props.state.stations[index]?.spec.name}
-        </span>
+          <ambientLight intensity={1.9} />
+          <directionalLight position={[10, 16, 12]} intensity={1.6} />
+          <SceneRig theme={props.theme} />
+          <Stations
+            state={props.state}
+            paused={props.paused}
+            reduced={props.reduced}
+            selectedId={props.selectedId}
+            hoveredId={menu || workerHovered ? null : hoveredStation}
+            theme={props.theme}
+            onSelect={props.onSelect}
+            onHoverStation={handleStationHover}
+            onMenuOpen={openMenu}
+          />
+          <Bottles state={props.state} paused={props.paused} />
+          <Worker
+            state={props.state}
+            paused={props.paused}
+            theme={props.theme}
+            onHover={handleWorkerHover}
+          />
+          <LabelTracker index={index} place={placeLabel} />
+        </Canvas>
+        {index >= 0 && (
+          <span
+            ref={labelRef}
+            className="pointer-events-none absolute top-0 left-0 rounded-full bg-ink px-3 py-1 text-pill font-medium whitespace-nowrap text-bg"
+          >
+            {props.state.stations[index]?.spec.name}
+          </span>
+        )}
+      </div>
+      {hoverTarget && (
+        <HoverCard
+          state={props.state}
+          target={hoverTarget}
+          cardRef={cardRef}
+          syncPosition={syncCardPosition}
+        />
+      )}
+      {menu && menuStation && (
+        <StationMenu
+          station={menuStation}
+          x={menu.x}
+          y={menu.y}
+          openSeq={menu.seq}
+          wrapperRef={wrapperRef}
+          onSelect={(id) => props.onSelect?.(id)}
+          onBreak={(id, kind) => props.onBreak?.(id, kind)}
+          onRepair={(id) => props.onRepairAt?.(id)}
+          onClose={closeMenu}
+        />
       )}
     </div>
   );

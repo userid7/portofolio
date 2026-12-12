@@ -136,6 +136,13 @@ export function createStationShared() {
     color: "#f2c200",
     side: THREE.DoubleSide,
   });
+  const hoverRingMat = new THREE.MeshBasicMaterial({
+    color: "#f2c200",
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.4,
+    depthWrite: false,
+  });
   const heatInitMat = new THREE.LineBasicMaterial({
     transparent: true,
     opacity: 0,
@@ -144,6 +151,7 @@ export function createStationShared() {
   const dispose = () => {
     map.forEach((g) => g.dispose());
     ringMat.dispose();
+    hoverRingMat.dispose();
     heatInitMat.dispose();
     segMats.flat().forEach((m) => m.dispose());
   };
@@ -158,6 +166,7 @@ export function createStationShared() {
     heatInitMat,
     segMats,
     ringMat,
+    hoverRingMat,
     dispose,
   };
 }
@@ -225,4 +234,74 @@ export function lightMode(
   if (st.stopReason === "jam" || st.stopReason === "tripped") return [2, true];
   if (st.flow === "stopped" || st.status === "faulty") return [2, false];
   return [st.status === "drifting" ? 1 : 0, false];
+}
+
+/** Track touch long-press timers and suppress the click emitted after a long-press. */
+export function createLongPress(slopPx: number, delayMs: number) {
+  let timer: number | null = null;
+  let cleanup: (() => void) | null = null;
+  let suppressClick = false;
+  let longPressedAt = 0;
+
+  const clear = () => {
+    if (timer !== null) {
+      window.clearTimeout(timer);
+      timer = null;
+    }
+    cleanup?.();
+    cleanup = null;
+  };
+
+  return {
+    clear,
+    consumeSuppressedClick: () => {
+      if (!suppressClick) return false;
+      suppressClick = false;
+      return true;
+    },
+    startTouch: (
+      pointerType: string,
+      pointerId: number,
+      sx: number,
+      sy: number,
+      onOpen: () => void,
+    ) => {
+      suppressClick = false;
+      if (pointerType !== "touch") return;
+      clear();
+      const onMove = (ev: PointerEvent) => {
+        if (
+          ev.pointerId === pointerId &&
+          Math.hypot(ev.clientX - sx, ev.clientY - sy) >= slopPx
+        ) {
+          clear();
+        }
+      };
+      const onEnd = (ev: PointerEvent) => {
+        if (ev.pointerId === pointerId) clear();
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onEnd);
+      window.addEventListener("pointercancel", onEnd);
+      cleanup = () => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onEnd);
+        window.removeEventListener("pointercancel", onEnd);
+      };
+      timer = window.setTimeout(() => {
+        clear();
+        suppressClick = true;
+        longPressedAt = Date.now();
+        onOpen();
+      }, delayMs);
+    },
+    handleContextMenu: (delta: number, onOpen: () => void) => {
+      clear();
+      if (Date.now() - longPressedAt < 700) return;
+      if (delta <= slopPx) {
+        suppressClick = true;
+        onOpen();
+      }
+    },
+  };
 }

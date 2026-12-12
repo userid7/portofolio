@@ -9,6 +9,7 @@ import {
   type FaultKind,
   type StationId,
 } from "@/lib/factory/factory";
+import { lab } from "@/data/lab";
 import { runTool } from "@/lib/factory/tools";
 import { createRng } from "@/lib/lab/rng";
 import { LineSchematic } from "./LineSchematic";
@@ -167,6 +168,15 @@ export function LabDemo({ description }: { description: string }) {
               selectedId={selectedId}
               theme={theme}
               onSelect={setSelectedId}
+              onBreak={(id, kind) => {
+                setSelectedId(id);
+                setFault(kind);
+                act("injectFault", { id, kind });
+              }}
+              onRepairAt={(id) => {
+                setSelectedId(id);
+                act("repairStation", { id });
+              }}
             />
           ) : (
             <div className="h-full p-4">
@@ -181,9 +191,7 @@ export function LabDemo({ description }: { description: string }) {
             <span>Rejected {sim.factory.rejected}</span>
             <span>{sim.factory.packedLastMinute} a minute</span>
           </span>
-          <span className="mt-1 block">
-            Click a machine to pick it, drag to turn the view.
-          </span>
+          <span className="mt-1 block">{lab.canvasHint}</span>
         </figcaption>
       </figure>
       <div className="lg:col-span-5">

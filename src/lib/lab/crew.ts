@@ -95,6 +95,28 @@ export function workerGoal(state: FactoryState): WorkerGoal {
   return warn >= 0 ? { kind: "warning", index: warn } : { kind: "patrol" };
 }
 
+/** One plain line describing what the worker is currently doing, for the 3D hover card. */
+export function workerHoverText(
+  state: FactoryState,
+  goal: WorkerGoal = workerGoal(state),
+): string {
+  const name = (index: number) => state.stations[index]?.spec.name ?? "machine";
+  switch (goal.kind) {
+    case "patrol":
+      return "Walking the line";
+    case "warning":
+      return `Checking the ${name(goal.index)}`;
+    case "fault":
+      return `Hurrying to the ${name(goal.index)}`;
+    case "panic":
+      return `Panicking: ${state.stations.filter(isDown).length} machines are down`;
+    case "repair": {
+      const secs = Math.ceil(Math.max(0, REPAIR_DURATION - goal.elapsed));
+      return `Repairing the ${name(goal.index)}, ${secs} s to go`;
+    }
+  }
+}
+
 /** Map elapsed repair seconds (0..8) onto the multi-spot repair choreography. */
 export function repairPhase(elapsed: number): RepairPhase {
   const t = clamp(elapsed, 0, REPAIR_DURATION);

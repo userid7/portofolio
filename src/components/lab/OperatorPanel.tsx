@@ -36,7 +36,7 @@ export function clock(tick: number): string {
 }
 
 /** What the one main button does for this machine right now. */
-function mainAction(st: StationState): "break" | "repair" | "repairing" {
+export function mainAction(st: StationState): "break" | "repair" | "repairing" {
   if (st.stopReason === "repair") return "repairing";
   if (st.fault || st.stopReason || st.status !== "healthy") return "repair";
   return "break";

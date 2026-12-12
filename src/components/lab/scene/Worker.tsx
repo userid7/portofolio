@@ -1,7 +1,8 @@
 "use client";
 
-import { useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo, useState } from "react";
+import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
+import { useEffect, useMemo, useRef, useState } from "react";
+import * as THREE from "three";
 import { TICK_SECONDS, type FactoryState } from "../../../lib/factory/factory";
 import {
   REPAIR_DURATION,
@@ -243,32 +244,83 @@ function stepWorker(
   rig.shadow.position.set(a.x, 0.004, a.z);
 }
 
+const HIT_RADIUS = 0.35;
+const HIT_CENTER_Y = 0.32 * WORKER_SCALE;
+
 /** Line-drawn factory worker reacting to station alarms and performing repairs. */
 export function Worker({
   state,
   paused,
   theme,
+  onHover,
 }: {
   state: FactoryState;
   paused: boolean;
   theme: WorkerTheme;
+  onHover?: (over: boolean, x: number, y: number) => void;
 }) {
   const invalidate = useThree((s) => s.invalidate);
   const goal = useMemo(() => workerGoal(state), [state]);
   const rig = useMemo(() => buildWorkerRig(), []);
   const mats = useMemo(() => createWorkerMats(theme), [theme]);
+  const hitGeo = useMemo(
+    () => new THREE.SphereGeometry(HIT_RADIUS, 16, 12),
+    [],
+  );
+  const hitMat = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        colorWrite: false,
+      }),
+    [],
+  );
+  const hitRef = useRef<THREE.Mesh>(null);
   const [anim] = useState(initAnim);
   useEffect(() => () => rig.dispose(), [rig]);
   useEffect(() => () => mats.dispose(), [mats]);
+  useEffect(() => () => hitGeo.dispose(), [hitGeo]);
+  useEffect(() => () => hitMat.dispose(), [hitMat]);
   useEffect(() => {
     rig.applyMats(mats);
-    if (paused) stepWorker(rig, anim, goal, true, mats, 0);
+    if (paused) {
+      stepWorker(rig, anim, goal, true, mats, 0);
+      hitRef.current?.position.set(
+        anim.x,
+        rig.root.position.y + HIT_CENTER_Y,
+        anim.z,
+      );
+    }
     invalidate();
   }, [rig, anim, goal, paused, mats, invalidate]);
 
   useFrame((_, delta) => {
-    if (!paused) stepWorker(rig, anim, goal, false, mats, min(delta, 0.1));
+    if (paused) return;
+    stepWorker(rig, anim, goal, false, mats, min(delta, 0.1));
+    hitRef.current?.position.set(
+      anim.x,
+      rig.root.position.y + HIT_CENTER_Y,
+      anim.z,
+    );
   });
 
-  return <primitive object={rig.scene} dispose={null} />;
+  return (
+    <>
+      <primitive object={rig.scene} dispose={null} />
+      <mesh
+        ref={hitRef}
+        geometry={hitGeo}
+        material={hitMat}
+        position={[0, HIT_CENTER_Y, WALKWAY_Z]}
+        onPointerOver={(e: ThreeEvent<PointerEvent>) => {
+          if (e.nativeEvent.pointerType !== "touch") {
+            onHover?.(true, e.nativeEvent.clientX, e.nativeEvent.clientY);
+          }
+        }}
+        onPointerOut={() => onHover?.(false, 0, 0)}
+      />
+    </>
+  );
 }

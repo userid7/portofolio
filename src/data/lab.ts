@@ -7,6 +7,7 @@ export const lab: {
   steps: readonly (readonly [string, string])[];
   stationRoles: Record<StationId, string>;
   faultHints: Record<FaultKind, string>;
+  canvasHint: string;
   diagramDescription: string;
 } = {
   title: "A small factory you can break",
@@ -31,6 +32,9 @@ export const lab: {
     overheating: "Gets hotter",
     jam: "Stops dead",
   },
+  /** Short interaction hint shown beneath the 3D counters. */
+  canvasHint:
+    "Click a machine to pick it, right-click for actions, drag to turn the view.",
   /** Text alternative for the 3D view and the 2D fallback drawing. */
   diagramDescription:
     "A drawing of a bottling line: infeed conveyor, filler, capper, vision inspection with a reject bin, and case packer, with bottles moving between them and a status light on each station. A small worker walks the line, reacts to alarms and carries out repairs.",

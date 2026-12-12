@@ -17,6 +17,7 @@ import {
   repairPhase,
   stepToward,
   workerGoal,
+  workerHoverText,
 } from "./crew";
 import { createRng } from "./rng";
 
@@ -128,6 +129,50 @@ describe("workerGoal", () => {
       index: 1,
       elapsed: 0,
     });
+  });
+});
+
+describe("workerHoverText", () => {
+  it("formats one plain line without em dashes for every workerGoal kind", () => {
+    const base = createFactory(createRng(42));
+    expect(workerHoverText(base)).toBe("Walking the line");
+
+    const warnState = patchStation(base, "filler", { status: "drifting" });
+    expect(workerHoverText(warnState)).toBe("Checking the Filler");
+
+    const faultState = injectFault(base, "capper", "jam");
+    expect(workerHoverText(faultState)).toBe("Hurrying to the Capper");
+
+    const panicThree = injectFault(
+      injectFault(injectFault(base, "infeed", "jam"), "filler", "jam"),
+      "capper",
+      "jam",
+    );
+    expect(workerHoverText(panicThree)).toBe("Panicking: 3 machines are down");
+
+    const panicFour = injectFault(panicThree, "packer", "jam");
+    expect(workerHoverText(panicFour)).toBe("Panicking: 4 machines are down");
+
+    const repairStart = repairStation(faultState, "capper").state;
+    expect(workerHoverText(repairStart)).toBe(
+      "Repairing the Capper, 8 s to go",
+    );
+
+    const repairMid = patchStation(repairStart, "capper", {
+      repairTicksLeft: 10,
+    });
+    expect(workerHoverText(repairMid)).toBe("Repairing the Capper, 3 s to go");
+
+    for (const s of [
+      base,
+      warnState,
+      faultState,
+      panicThree,
+      repairStart,
+      repairMid,
+    ]) {
+      expect(workerHoverText(s)).not.toContain("\u2014");
+    }
   });
 });
 

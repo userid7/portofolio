@@ -33,6 +33,7 @@ import {
   LIGHT_Y,
   ROT_NEG_90,
   STATION_PARTS,
+  createLongPress,
   createStationMats,
   createStationShared,
   lightMode,
@@ -46,12 +47,16 @@ type Props = {
   paused: boolean;
   reduced?: boolean;
   selectedId: StationId | null;
+  hoveredId?: StationId | null;
   theme: Theme;
   onSelect?: (id: StationId) => void;
+  onHoverStation?: (id: StationId, over: boolean, x: number, y: number) => void;
+  onMenuOpen?: (id: StationId, x: number, y: number) => void;
 };
 
 /** Pixels the pointer may travel between down and up and still count as a click, not an orbit drag. */
 const CLICK_SLOP = 5;
+const LONG_PRESS_MS = 500;
 const TMP_OFF: [number, number] = [0, 0];
 const TMP_PHASES: [HeatPhase, HeatPhase, HeatPhase] = [
   { progress: 0, opacity: 0 },
@@ -65,22 +70,61 @@ export function Stations({
   paused,
   reduced = false,
   selectedId,
+  hoveredId = null,
   theme,
   onSelect,
+  onHoverStation,
+  onMenuOpen,
 }: Props) {
   const invalidate = useThree((s) => s.invalidate);
   const canvasEl = useThree((s) => s.gl.domElement);
+  const longPress = useMemo(
+    () => createLongPress(CLICK_SLOP, LONG_PRESS_MS),
+    [],
+  );
+
+  useEffect(() => () => longPress.clear(), [longPress]);
+  useEffect(() => () => void (canvasEl.style.cursor = ""), [canvasEl]);
+
   const pick = (id: StationId) => ({
     onClick: (e: ThreeEvent<MouseEvent>) => {
       e.stopPropagation();
+      if (longPress.consumeSuppressedClick()) return;
       if (e.delta <= CLICK_SLOP) onSelect?.(id);
+    },
+    onContextMenu: (e: ThreeEvent<MouseEvent>) => {
+      e.stopPropagation();
+      e.nativeEvent.preventDefault();
+      longPress.handleContextMenu(e.delta, () =>
+        onMenuOpen?.(id, e.nativeEvent.clientX, e.nativeEvent.clientY),
+      );
+    },
+    onPointerDown: (e: ThreeEvent<PointerEvent>) => {
+      const {
+        pointerType,
+        pointerId,
+        clientX: sx,
+        clientY: sy,
+      } = e.nativeEvent;
+      longPress.startTouch(pointerType, pointerId, sx, sy, () =>
+        onMenuOpen?.(id, sx, sy),
+      );
     },
     onPointerOver: (e: ThreeEvent<PointerEvent>) => {
       e.stopPropagation();
       canvasEl.style.cursor = "pointer";
+      if (e.nativeEvent.pointerType !== "touch") {
+        onHoverStation?.(
+          id,
+          true,
+          e.nativeEvent.clientX,
+          e.nativeEvent.clientY,
+        );
+      }
     },
     onPointerOut: () => {
       canvasEl.style.cursor = "";
+      onHoverStation?.(id, false, 0, 0);
     },
   });
   const sh = useMemo(() => createStationShared(), []);
@@ -148,7 +192,7 @@ export function Stations({
       }
     }
     invalidate();
-  }, [state, paused, reduced, selectedId, sh, mats, invalidate]);
+  }, [state, paused, reduced, selectedId, hoveredId, sh, mats, invalidate]);
 
   useFrame(({ clock }, delta) => {
     const { state: s, paused: p, reduced: r } = simRef.current;
@@ -228,6 +272,10 @@ export function Stations({
   };
 
   const selIdx = state.stations.findIndex((s) => s.spec.id === selectedId);
+  const hovIdx =
+    hoveredId && hoveredId !== selectedId
+      ? state.stations.findIndex((s) => s.spec.id === hoveredId)
+      : -1;
   const cases = Array.from(
     { length: L.caseStackCount(state.packed) },
     (_, k): PartSpec => ["b", 0, CASE, [1.18, 0.19 + k * 0.26, 0]],
@@ -259,6 +307,14 @@ export function Stations({
           </group>
         </Fragment>
       ))}
+      {hovIdx >= 0 && (
+        <mesh
+          geometry={sh.ring}
+          material={sh.hoverRingMat}
+          position={[L.stationX(hovIdx), 0.005, 0]}
+          rotation={ROT_NEG_90}
+        />
+      )}
       {selIdx >= 0 && (
         <mesh
           geometry={sh.ring}
