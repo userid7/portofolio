@@ -89,8 +89,10 @@ describe("helperPose", () => {
     );
     const activeTarget = computeHelperPose("thinking", 0, false, null, state);
     applyHelperBlend(damped, activeTarget, 0.05, false);
-    expect(damped.x).toBeGreaterThan(DESK_POS.x);
-    expect(damped.x).toBeLessThan(activeTarget.x);
+    // Partway from the desk toward the active spot, whichever side it is on.
+    expect((damped.x - DESK_POS.x) * (damped.x - activeTarget.x)).toBeLessThan(
+      0,
+    );
 
     const snapped = createHelperBlend();
     applyHelperBlend(

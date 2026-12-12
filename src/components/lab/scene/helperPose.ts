@@ -10,7 +10,7 @@ import { CAM_POS, CAM_TARGET, stationX, stationXById } from "./layout";
 const { sin, atan2, hypot } = Math;
 
 export const HELPER_SCALE = 0.85;
-export const NEAR_SCALE = HELPER_SCALE * 1.8;
+export const NEAR_SCALE = HELPER_SCALE * 2.6;
 
 /** Floor coordinates for the helper's desk on the -z side behind the line. */
 export const DESK_POS = { x: 4.0, y: 0, z: -3.2 } as const;
@@ -104,6 +104,7 @@ export function activeSpot(
     camPos[2] - target[2],
   );
   // Camera +X (screen right) is worldUp x off; camera +Y (screen up) is off x right.
+  // Screen offsets put it in the empty floor below the line, not on a machine.
   const right = normalize3(off[2], 0, -off[0]);
   const up = normalize3(
     off[1] * right[2] - off[2] * right[1],
@@ -111,9 +112,9 @@ export function activeSpot(
     off[0] * right[1] - off[1] * right[0],
   );
   return {
-    x: target[0] + 6.0 * off[0] + 3.0 * right[0] + 0.1 * up[0],
-    y: target[1] + 6.0 * off[1] + 3.0 * right[1] + 0.1 * up[1],
-    z: target[2] + 6.0 * off[2] + 3.0 * right[2] + 0.1 * up[2],
+    x: target[0] + 6.0 * off[0] + 0.8 * right[0] - 2.3 * up[0],
+    y: target[1] + 6.0 * off[1] + 0.8 * right[1] - 2.3 * up[1],
+    z: target[2] + 6.0 * off[2] + 0.8 * right[2] - 2.3 * up[2],
   };
 }
 
