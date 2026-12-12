@@ -8,7 +8,13 @@ import {
   type FactoryState,
 } from "../factory/factory";
 import { createRng } from "../lab/rng";
-import { OFFLINE_LABEL, SUGGESTED, offlineAnswer, wakeTime } from "./offline";
+import {
+  OFFLINE_LABEL,
+  SUGGESTED,
+  offlineAnswer,
+  suggestionsFor,
+  wakeTime,
+} from "./offline";
 
 function wordCount(text: string): number {
   return text.trim().split(/\s+/).length;
@@ -171,5 +177,33 @@ describe("wakeTime", () => {
     expect(
       wakeTime("quota", new Date("2026-11-01T08:00:00.000Z")).toISOString(),
     ).toBe("2026-11-02T08:00:00.000Z");
+  });
+});
+
+describe("suggestionsFor", () => {
+  it("asks general questions on a healthy line", () => {
+    expect(suggestionsFor(createFactory(createRng(1)))).toEqual([
+      SUGGESTED[1],
+      SUGGESTED[2],
+    ]);
+  });
+
+  it("names the stopped station and answers its questions offline", () => {
+    const s = injectFault(createFactory(createRng(1)), "capper", "jam");
+    const [why, fix] = suggestionsFor(s);
+    expect(why).toBe("Why did the Capper stop?");
+    expect(fix).toBe("Fix the Capper");
+    expect(offlineAnswer(why!, s)).toBe("Capper is stopped by a jam.");
+    expect(offlineAnswer(fix!, s)).toContain("Capper");
+  });
+
+  it("asks about the drifting station when nothing is stopped", () => {
+    const rng = createRng(42);
+    let s = injectFault(createFactory(rng), "filler", "bearing");
+    for (let t = 0; t < 200 && s.stations[0]?.status === "healthy"; t++)
+      s = stepFactory(s, rng);
+    const [risk] = suggestionsFor(s);
+    expect(risk).toBe("Is the Filler about to fail?");
+    expect(offlineAnswer(risk!, s)).toContain("Filler");
   });
 });

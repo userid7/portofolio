@@ -31,6 +31,8 @@ function subscribeMedia(query: string) {
 }
 
 const subscribeReduced = subscribeMedia(REDUCED);
+const WIDE = "(min-width: 1024px)";
+const subscribeWide = subscribeMedia(WIDE);
 
 function subscribeTheme(cb: () => void) {
   const mo = new MutationObserver(cb);
@@ -50,7 +52,7 @@ function themeSnapshot(): "light" | "dark" {
     : "light";
 }
 
-/** Read reduced motion, active color theme, and WebGL2 support without hydration mismatches. */
+/** Read reduced motion, color theme, WebGL2 support and the desktop breakpoint without hydration mismatches. */
 export function useBrowserEnv() {
   const reduced = useSyncExternalStore(
     subscribeReduced,
@@ -63,7 +65,12 @@ export function useBrowserEnv() {
     () => "light" as const,
   );
   const webgl = useSyncExternalStore(noop, hasWebGL, () => true);
-  return { reduced, theme, webgl };
+  const wide = useSyncExternalStore(
+    subscribeWide,
+    () => window.matchMedia(WIDE).matches,
+    () => true,
+  );
+  return { reduced, theme, webgl, wide };
 }
 
 /** Track when the Lab root nears the viewport (to lazy-load 3D) and is currently visible. */

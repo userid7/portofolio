@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useReducer, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   MAX_QUESTION_CHARS,
   buildHistory,
@@ -11,7 +12,7 @@ import {
   type ChatErrorCode,
   type ProposalItem,
 } from "@/lib/assistant/chat";
-import { SUGGESTED, offlineAnswer } from "@/lib/assistant/offline";
+import { offlineAnswer, suggestionsFor } from "@/lib/assistant/offline";
 import { toSnapshot } from "@/lib/assistant/snapshot";
 import type { FactoryState } from "@/lib/factory/factory";
 import { AssistantTurnView } from "./AssistantTurn";
@@ -25,6 +26,9 @@ export interface ApplyResult {
 
 export interface AssistantProps {
   readonly state: FactoryState;
+  /** Where the ask bar renders: over the 3D picture on desktop, under it on phones. */
+  readonly slot: HTMLElement | null;
+  readonly overlay: boolean;
   readonly onApply: (
     tool: string,
     args: Record<string, unknown>,
@@ -37,12 +41,20 @@ function mapTurnstileError(err: TurnstileError): ChatErrorCode {
   return "turnstile";
 }
 
-/** Chat interface for asking questions about the live simulated factory line. */
-export default function Assistant({ state, onApply }: AssistantProps) {
+/** Ask bar and latest answer for the live simulated line. State lives here; the view is portalled into `slot`. */
+export default function Assistant({
+  state,
+  slot,
+  overlay,
+  onApply,
+}: AssistantProps) {
   const [chat, dispatch] = useReducer(chatReducer, initialChatState);
   const [draft, setDraft] = useState("");
+  const [armed, setArmed] = useState(false);
+  const [closedId, setClosedId] = useState<string | null>(null);
+  const [showEarlier, setShowEarlier] = useState(false);
   const turnstileRef = useRef<HTMLDivElement>(null);
-  const turnstile = useTurnstile(turnstileRef);
+  const turnstile = useTurnstile(turnstileRef, armed);
   const abortRef = useRef<AbortController | null>(null);
   const seqRef = useRef(0);
   const stateRef = useRef(state);
@@ -59,6 +71,8 @@ export default function Assistant({ state, onApply }: AssistantProps) {
     const question = raw.trim().slice(0, MAX_QUESTION_CHARS);
     if (!question || busy) return;
     if (fromInput) setDraft("");
+    setArmed(true);
+    setShowEarlier(false);
     turnstile.clearNotice();
 
     const snapState = stateRef.current;
@@ -129,105 +143,121 @@ export default function Assistant({ state, onApply }: AssistantProps) {
     dispatch({ type: "dismiss", turnId, proposalId });
   }
 
-  return (
-    <div className="flex flex-col gap-6 text-body">
+  const latest = chat.turns.at(-1);
+  const earlier = chat.turns.length - 1;
+  const shown = showEarlier ? chat.turns : latest ? [latest] : [];
+  const arm = () => setArmed(true);
+  const auto = overlay ? "pointer-events-auto" : "";
+
+  const view = (
+    <div
+      onFocusCapture={arm}
+      onPointerDownCapture={arm}
+      className={
+        overlay
+          ? "pointer-events-none flex h-full flex-col justify-end gap-2"
+          : "flex flex-col gap-3"
+      }
+    >
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {chat.liveAnnouncement}
       </p>
 
-      {chat.turns.length === 0 ? (
-        <p className="text-small text-muted">
-          Ask what the line is doing, why a station stopped, or ask it to
-          suggest a repair or speed change.
-        </p>
-      ) : (
-        <ol className="divide-y divide-rule border-b border-rule">
-          {chat.turns.map((turn) => (
-            <AssistantTurnView
-              key={turn.id}
-              turn={turn}
-              onApplyProposal={handleApplyProposal}
-              onDismissProposal={handleDismissProposal}
-            />
-          ))}
-        </ol>
+      {latest && latest.id !== closedId && (
+        <section
+          aria-label="Latest answer"
+          className={`${auto} relative min-h-0 overflow-y-auto rounded-2xl border border-rule bg-bg p-4 pr-12 text-body`}
+        >
+          <button
+            type="button"
+            aria-label="Close the answer"
+            onClick={() => setClosedId(latest.id)}
+            className="absolute top-2 right-2 inline-flex size-10 items-center justify-center rounded-full text-lead text-muted hover:text-ink"
+          >
+            ×
+          </button>
+          {earlier > 0 && (
+            <button
+              type="button"
+              aria-expanded={showEarlier}
+              onClick={() => setShowEarlier((v) => !v)}
+              className="mb-3 inline-flex min-h-10 items-center text-small text-muted underline decoration-1 underline-offset-4 hover:text-ink"
+            >
+              {showEarlier ? "Hide" : "Show"} earlier questions ({earlier})
+            </button>
+          )}
+          <ol className="divide-y divide-rule">
+            {shown.map((turn) => (
+              <AssistantTurnView
+                key={turn.id}
+                turn={turn}
+                onApplyProposal={handleApplyProposal}
+                onDismissProposal={handleDismissProposal}
+              />
+            ))}
+          </ol>
+        </section>
       )}
 
-      <div>
-        <div className="flex flex-wrap gap-2">
-          {SUGGESTED.map((q) => (
-            <button
-              key={q}
-              type="button"
-              disabled={busy}
-              onClick={() => void send(q, false)}
-              className="btn btn-secondary whitespace-normal py-2 text-left disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {q}
-            </button>
-          ))}
-        </div>
-
-        <form
-          className="mt-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void send(draft, true);
-          }}
-        >
-          <label htmlFor="lab-question" className="block text-small text-muted">
-            Ask a question
-          </label>
-          <textarea
-            id="lab-question"
-            rows={2}
-            maxLength={MAX_QUESTION_CHARS}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (
-                e.key === "Enter" &&
-                !e.shiftKey &&
-                !e.nativeEvent.isComposing
-              ) {
-                e.preventDefault();
-                void send(draft, true);
-              }
-            }}
+      <div className={`${auto} flex flex-wrap gap-2`}>
+        {suggestionsFor(state).map((q) => (
+          <button
+            key={q}
+            type="button"
             disabled={busy}
-            placeholder="Ask about a station, alarm, or speed"
-            className="mt-2 block w-full resize-y rounded-2xl border border-rule bg-bg px-3.5 py-2.5 text-body text-ink placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-60"
-          />
-          <div className="mt-2 flex items-center justify-between gap-3">
-            {draft.length > 400 ? (
-              <span className="text-small text-muted tabular-nums">
-                {draft.length}/{MAX_QUESTION_CHARS}
-              </span>
-            ) : (
-              <span />
-            )}
-            <button
-              type="submit"
-              disabled={busy || draft.trim().length === 0}
-              className="btn btn-primary disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              Ask
-            </button>
-          </div>
-        </form>
-
-        <div ref={turnstileRef} className="mt-2" />
-        {turnstile.notice && (
-          <p className="mt-2 text-small text-muted" role="status">
-            {turnstile.notice}
-          </p>
-        )}
-
-        <p className="mt-3 text-small text-muted">
-          Questions are sent to Google Gemini, which may use them to improve its
-          products. Don&apos;t type personal information.
-        </p>
+            onClick={() => void send(q, false)}
+            className="rounded-full border border-rule bg-bg px-3 py-1.5 text-small hover:border-ink disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {q}
+          </button>
+        ))}
       </div>
+
+      <form
+        className={`${auto} flex items-center gap-2 rounded-full border border-rule bg-bg py-1.5 pr-1.5 pl-4 focus-within:border-ink`}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send(draft, true);
+        }}
+      >
+        <label htmlFor="lab-question" className="shrink-0 font-medium">
+          Ask AI
+        </label>
+        <input
+          id="lab-question"
+          type="text"
+          maxLength={MAX_QUESTION_CHARS}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          disabled={busy}
+          placeholder="Why did it stop? What fails next?"
+          className="min-w-0 flex-1 bg-transparent py-2 text-body text-ink outline-none placeholder:text-muted disabled:cursor-not-allowed"
+        />
+        {draft.length > 400 && (
+          <span className="text-small text-muted tabular-nums">
+            {draft.length}/{MAX_QUESTION_CHARS}
+          </span>
+        )}
+        <button
+          type="submit"
+          disabled={busy || draft.trim().length === 0}
+          className="btn btn-primary py-2 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {busy ? "Asking" : "Ask"}
+        </button>
+      </form>
+
+      <div ref={turnstileRef} className={auto} />
+      {turnstile.notice && (
+        <p
+          className={`${auto} rounded-2xl bg-bg px-3 py-1 text-small text-muted`}
+          role="status"
+        >
+          {turnstile.notice}
+        </p>
+      )}
     </div>
   );
+
+  return slot ? createPortal(view, slot) : null;
 }

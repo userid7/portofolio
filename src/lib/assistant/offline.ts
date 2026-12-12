@@ -58,11 +58,45 @@ function describeClosest(state: FactoryState): string {
   return `${worst.spec.name} is closest to failing (score ${worst.score.toFixed(1)}). ${explainStation(worst)}`;
 }
 
-/** Answer one of the three suggested questions offline from detector state, else null. */
+function isStopped(st: StationState): boolean {
+  return st.flow === "stopped" || st.stopReason !== null;
+}
+
+/** Up to three questions that fit the line right now; each has an offline answer. */
+export function suggestionsFor(state: FactoryState): string[] {
+  const stopped = state.stations.find(isStopped);
+  if (stopped) {
+    const name = stopped.spec.name;
+    return [`Why did the ${name} stop?`, `Fix the ${name}`, SUGGESTED[1]];
+  }
+  const flagged = state.stations
+    .filter((st) => st.status !== "healthy")
+    .sort((a, b) => b.score - a.score)[0];
+  if (flagged) {
+    const name = flagged.spec.name;
+    return [`Is the ${name} about to fail?`, `Fix the ${name}`, SUGGESTED[2]];
+  }
+  return [SUGGESTED[1], SUGGESTED[2]];
+}
+
+function byName(state: FactoryState, name: string | undefined) {
+  return state.stations.find((st) => st.spec.name === name);
+}
+
+/** Answer a suggested question offline from detector state, else null. */
 export function offlineAnswer(
   question: string,
   state: FactoryState,
 ): string | null {
+  const why = /^Why did the (.+) stop\?$/.exec(question);
+  const at = byName(state, why?.[1]);
+  if (at) return isStopped(at) ? stopDescription(at) : describeStop(state);
+  const risk = /^Is the (.+) about to fail\?$/.exec(question);
+  const st = byName(state, risk?.[1]);
+  if (st) return explainStation(st);
+  const fix = byName(state, /^Fix the (.+)$/.exec(question)?.[1]);
+  if (fix)
+    return `Pick the ${fix.spec.name} in Controls and press its main button.`;
   if (question === SUGGESTED[0]) return describeStop(state);
   if (question === SUGGESTED[1]) return describeClosest(state);
   if (question === SUGGESTED[2]) {

@@ -9,6 +9,7 @@ export const lab: {
   faultHints: Record<FaultKind, string>;
   canvasHint: string;
   canvasHintTouch: string;
+  aiPrivacy: string;
   diagramDescription: string;
 } = {
   title: "A small factory you can break",
@@ -37,6 +38,9 @@ export const lab: {
   canvasHint:
     "Click a machine to pick it, right-click for actions, drag to turn the view.",
   canvasHintTouch: "Tap a machine to pick it, press and hold for actions.",
+  /** Shown next to the AI ask bar. */
+  aiPrivacy:
+    "Questions to the AI go to Google Gemini, which may use them to improve its products. Don't type personal information.",
   /** Text alternative for the 3D view and the 2D fallback drawing. */
   diagramDescription:
     "A drawing of a bottling line: a plain entry belt, filler, capper, vision inspection with a reject bin, case packer, and a robot palletizer beside a pallet and forklift lane. Bottles move through the first four stations, boxes ride the outfeed belt to the robot, and a forklift swaps full pallets for empty ones while a worker walks the line, reacts to alarms and carries out repairs.",

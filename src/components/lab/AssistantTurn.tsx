@@ -70,35 +70,41 @@ function ProposalCard({
 
   const st = proposal.state;
   return (
-    <div className="rounded-2xl border border-rule bg-bg p-4">
-      <p
-        className={
-          st.status === "dismissed" ? "font-medium text-muted" : "font-medium"
-        }
-      >
-        {proposal.change}
-      </p>
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-2xl border border-rule bg-bg px-4 py-2.5">
+      <div>
+        <p
+          className={
+            st.status === "dismissed" ? "font-medium text-muted" : "font-medium"
+          }
+        >
+          {proposal.change}
+        </p>
+        {st.status === "pending" && (
+          <p className="text-small text-muted">Proposed, not applied</p>
+        )}
+      </div>
       {st.status === "pending" ? (
-        <>
-          <p className="mt-1 text-small text-muted">Proposed, not applied</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" onClick={onApply} className="btn btn-primary">
-              Apply
-            </button>
-            <button
-              type="button"
-              onClick={onDismiss}
-              className="btn btn-secondary"
-            >
-              Dismiss
-            </button>
-          </div>
-        </>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={onApply}
+            className="btn btn-primary py-2"
+          >
+            Apply
+          </button>
+          <button
+            type="button"
+            onClick={onDismiss}
+            className="btn btn-secondary py-2"
+          >
+            Dismiss
+          </button>
+        </div>
       ) : (
         <p
           ref={resultRef}
           tabIndex={-1}
-          className={`mt-1 text-small ${st.status === "applied" ? "text-ink" : "text-muted"}`}
+          className={`w-full text-small ${st.status === "applied" ? "text-ink" : "text-muted"}`}
         >
           {st.status === "applied" && `Applied: ${st.message}`}
           {st.status === "not_applicable" && `Not applicable: ${st.message}`}
@@ -140,15 +146,8 @@ export function AssistantTurnView({
       {turn.status === "done" && turn.answer !== null && (
         <>
           <p className="mt-2 whitespace-pre-line">{turn.answer}</p>
-          <p className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-small text-muted tabular-nums">
-            {turn.tick !== null && (
-              <span>Based on the line at {clock(turn.tick)}</span>
-            )}
-            {turn.model && <span>Answered by {turn.model}</span>}
-          </p>
-          <StepTrail steps={turn.steps} />
           {turn.proposals.length > 0 && (
-            <div className="mt-3 space-y-3">
+            <div className="mt-3 space-y-2">
               {turn.proposals.map((p) => (
                 <ProposalCard
                   key={p.id}
@@ -159,6 +158,13 @@ export function AssistantTurnView({
               ))}
             </div>
           )}
+          <p className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-small text-muted tabular-nums">
+            {turn.tick !== null && (
+              <span>Based on the line at {clock(turn.tick)}</span>
+            )}
+            {turn.model && <span>Answered by {turn.model}</span>}
+          </p>
+          <StepTrail steps={turn.steps} />
         </>
       )}
 

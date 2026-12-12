@@ -85,7 +85,11 @@ interface PendingToken {
 }
 
 /** Manage explicit Turnstile rendering, per-send token execution, and reset. */
-export function useTurnstile(containerRef: RefObject<HTMLDivElement | null>) {
+/** Turnstile widget; the script loads only once `enabled` (first interaction with the ask bar). */
+export function useTurnstile(
+  containerRef: RefObject<HTMLDivElement | null>,
+  enabled: boolean,
+) {
   const [notice, setNotice] = useState("");
   const widgetRef = useRef<string | null>(null);
   const readyRef = useRef<Promise<string> | null>(null);
@@ -93,7 +97,7 @@ export function useTurnstile(containerRef: RefObject<HTMLDivElement | null>) {
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!container) return;
+    if (!enabled || !container) return;
     let cancelled = false;
 
     const failPendingOrShow = (kind: "failed" | "expired", text: string) => {
@@ -154,10 +158,15 @@ export function useTurnstile(containerRef: RefObject<HTMLDivElement | null>) {
         }
       }
     };
-  }, [containerRef]);
+  }, [containerRef, enabled]);
 
   const execute = useCallback(async (signal: AbortSignal): Promise<string> => {
-    const ready = readyRef.current;
+    // A suggestion click can arm and send in one go; give the effect a moment to start loading.
+    let ready = readyRef.current;
+    for (let i = 0; !ready && i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      ready = readyRef.current;
+    }
     if (!ready) throw new TurnstileError("load");
     const id = await ready;
     if (signal.aborted) throw new DOMException("Aborted", "AbortError");

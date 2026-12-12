@@ -30,10 +30,6 @@ function Loading() {
   );
 }
 
-function AssistantLoading() {
-  return <p className="text-small text-muted">Loading assistant</p>;
-}
-
 // The 3D bundle is only fetched once this component renders it (when the Lab is near the viewport).
 const FactoryCanvas = dynamic(() => import("./scene/FactoryCanvas"), {
   ssr: false,
@@ -43,7 +39,6 @@ const FactoryCanvas = dynamic(() => import("./scene/FactoryCanvas"), {
 // Loaded dynamically so the assistant chat code stays out of the home page chunk.
 const Assistant = dynamic(() => import("./Assistant"), {
   ssr: false,
-  loading: AssistantLoading,
 });
 
 export function LabDemo({ description }: { description: string }) {
@@ -54,13 +49,13 @@ export function LabDemo({ description }: { description: string }) {
   const [selectedId, setSelectedId] = useState<StationId>("capper");
   const [fault, setFault] = useState<FaultKind>("bearing");
   const [feedback, setFeedback] = useState("");
-  const [tab, setTab] = useState<"controls" | "ask">("controls");
-  const [askOpened, setAskOpened] = useState(false);
+  const [deskSlot, setDeskSlot] = useState<HTMLDivElement | null>(null);
+  const [phoneSlot, setPhoneSlot] = useState<HTMLDivElement | null>(null);
   const [userPlaying, setUserPlaying] = useState<boolean | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const figureRef = useRef<HTMLElement>(null);
 
-  const { reduced, theme, webgl } = useBrowserEnv();
+  const { reduced, theme, webgl, wide } = useBrowserEnv();
   const { onScreen, near } = useViewportVisibility(rootRef);
 
   // Reduced motion: never start on our own; the visitor presses Play.
@@ -104,20 +99,10 @@ export function LabDemo({ description }: { description: string }) {
     return { ok: true, message };
   }
 
-  function openTab(next: "controls" | "ask") {
-    setTab(next);
-    if (next === "ask") setAskOpened(true);
-  }
-
   /** On phones the opened row would sit under the sticky picture, so bring it just below it. */
   function selectFromScene(id: StationId) {
     setSelectedId(id);
-    if (
-      tab !== "controls" ||
-      window.matchMedia("(min-width: 1024px)").matches
-    ) {
-      return;
-    }
+    if (wide) return;
     requestAnimationFrame(() => {
       const row = document.getElementById("lab-controls")?.parentElement;
       const fig = figureRef.current;
@@ -174,6 +159,11 @@ export function LabDemo({ description }: { description: string }) {
                 <LineSchematic state={sim.factory} selectedId={selectedId} />
               </div>
             )}
+            {/* The AI ask bar sits over the bottom of the picture on desktop. */}
+            <div
+              ref={setDeskSlot}
+              className="pointer-events-none absolute inset-3 z-20 hidden lg:block"
+            />
           </div>
           <figcaption className="mt-3 text-small text-muted">
             <span className="sr-only">{description} </span>
@@ -183,52 +173,36 @@ export function LabDemo({ description }: { description: string }) {
             <span className="hidden pointer-coarse:block">
               {lab.canvasHintTouch}
             </span>
+            <span className="mt-1 hidden lg:block">{lab.aiPrivacy}</span>
           </figcaption>
         </figure>
         <div className="min-w-0 lg:col-span-5">
-          <div
-            className="mb-6 flex flex-wrap gap-2"
-            role="group"
-            aria-label="Lab panel mode"
-          >
-            <button
-              type="button"
-              aria-pressed={tab === "controls"}
-              onClick={() => openTab("controls")}
-              className="btn btn-secondary hover:bg-bg aria-pressed:bg-ink aria-pressed:text-bg aria-pressed:hover:bg-ink"
-            >
-              Controls
-            </button>
-            <button
-              type="button"
-              aria-pressed={tab === "ask"}
-              onClick={() => openTab("ask")}
-              className="btn btn-secondary hover:bg-bg aria-pressed:bg-ink aria-pressed:text-bg aria-pressed:hover:bg-ink"
-            >
-              Ask the line
-            </button>
+          <div className="mb-8 lg:hidden">
+            <div ref={setPhoneSlot} />
+            <p className="mt-3 text-small text-muted">{lab.aiPrivacy}</p>
           </div>
-          <div hidden={tab !== "controls"}>
-            <OperatorPanel
+          <OperatorPanel
+            state={sim.factory}
+            selectedId={selectedId}
+            fault={fault}
+            running={running}
+            playing={playing}
+            feedback={feedback}
+            onSelect={setSelectedId}
+            onFault={setFault}
+            onInject={() => act("injectFault", { id: selectedId, kind: fault })}
+            onRepair={() => act("repairStation", { id: selectedId })}
+            onSpeed={(percent) => act("setLineSpeed", { percent })}
+            onPlay={() => setUserPlaying(!playing)}
+          />
+          {near && (
+            <Assistant
               state={sim.factory}
-              selectedId={selectedId}
-              fault={fault}
-              running={running}
-              playing={playing}
-              feedback={feedback}
-              onSelect={setSelectedId}
-              onFault={setFault}
-              onInject={() =>
-                act("injectFault", { id: selectedId, kind: fault })
-              }
-              onRepair={() => act("repairStation", { id: selectedId })}
-              onSpeed={(percent) => act("setLineSpeed", { percent })}
-              onPlay={() => setUserPlaying(!playing)}
+              slot={wide ? deskSlot : phoneSlot}
+              overlay={wide}
+              onApply={act}
             />
-          </div>
-          <div hidden={tab !== "ask"}>
-            {askOpened && <Assistant state={sim.factory} onApply={act} />}
-          </div>
+          )}
         </div>
       </div>
       <div className="mt-8">
