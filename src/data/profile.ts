@@ -40,7 +40,7 @@ export const profile: Profile = {
   education:
     "Bachelor of Electrical Engineering, Hasanuddin University, Indonesia",
   cvPath: "/Hanan_Abiyyi_CV.pdf",
-  siteUrl: "https://example.com",
+  siteUrl: "https://hanan-portfolio-72i.pages.dev",
 };
 
 /** Facts shown under the hero. */

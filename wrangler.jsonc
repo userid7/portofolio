@@ -1,19 +1,17 @@
 {
-  // Provisional name, set on first deploy.
   "name": "hanan-portfolio",
   "compatibility_date": "2026-12-01",
   "pages_build_output_dir": "out",
-  // Replace placeholder with real preview and production KV namespace ids on first deploy.
   "kv_namespaces": [
     {
       "binding": "KV",
-      "id": "local-dev-placeholder",
+      "id": "805880403ee44d859bfd506c4ed58e46",
     },
   ],
   "vars": {
     "GEMINI_MODELS": "gemini-3.1-flash-lite,gemini-flash-lite-latest,gemini-flash-latest",
     "GEMINI_BASE_URL": "https://generativelanguage.googleapis.com/v1beta/openai",
     "SITE_CAP": "250",
-    "ALLOWED_ORIGINS": "http://localhost:8788",
+    "ALLOWED_ORIGINS": "https://hanan-portfolio-72i.pages.dev,http://localhost:8788",
   },
 }
