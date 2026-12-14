@@ -1,5 +1,5 @@
 {
-  "name": "hanan-portfolio",
+  "name": "hanan-portofolio",
   "compatibility_date": "2026-12-01",
   "pages_build_output_dir": "out",
   "kv_namespaces": [
@@ -12,6 +12,6 @@
     "GEMINI_MODELS": "gemini-3.1-flash-lite,gemini-flash-lite-latest,gemini-flash-latest",
     "GEMINI_BASE_URL": "https://generativelanguage.googleapis.com/v1beta/openai",
     "SITE_CAP": "250",
-    "ALLOWED_ORIGINS": "https://hanan-portfolio-72i.pages.dev,http://localhost:8788",
+    "ALLOWED_ORIGINS": "https://hanan-portofolio.pages.dev,http://localhost:8788",
   },
 }
