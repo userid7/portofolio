@@ -13,5 +13,7 @@
     "GEMINI_BASE_URL": "https://generativelanguage.googleapis.com/v1beta/openai",
     "SITE_CAP": "250",
     "ALLOWED_ORIGINS": "https://hanan-portofolio.pages.dev,http://localhost:8788",
+    // Public site key, read at build time by src/components/lab/turnstile.ts.
+    "NEXT_PUBLIC_TURNSTILE_SITE_KEY": "0x4AAAAAAGusJkK7mDmhtD-P",
   },
 }

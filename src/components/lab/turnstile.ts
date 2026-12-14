@@ -34,7 +34,7 @@ declare global {
 const TURNSTILE_SRC =
   "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 
-// Test key for local runs; production sets NEXT_PUBLIC_TURNSTILE_SITE_KEY.
+// Test key when unset; Cloudflare builds get NEXT_PUBLIC_TURNSTILE_SITE_KEY from wrangler.jsonc vars.
 export const TURNSTILE_SITE_KEY =
   process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "1x00000000000000000000AA";
 
